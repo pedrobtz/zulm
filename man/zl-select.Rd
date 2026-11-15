@@ -28,7 +28,7 @@ A tensor.
 \code{zl_where(mask, a, b)} is \code{mask * a + (1 - mask) * b} for a mask of 0s
 and 1s. \code{zl_clamp()} limits values to \verb{[lo, hi]}. \code{zl_tri()} keeps one
 triangle of each matrix, as \code{\link[=lower.tri]{lower.tri()}} and \code{\link[=upper.tri]{upper.tri()}} select it,
-and sets the rest to zero. \code{zl_clamp()} and \code{zl_tri()} have no gradient.
+and sets the rest to zero. \code{zl_clamp()} has no gradient.
 }
 \examples{
 p <- zl_params()

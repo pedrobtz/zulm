@@ -513,7 +513,13 @@ static void op_body(void *data) {
   } else if (strcmp(op, "softmax") == 0) {
     r = ggml_soft_max_ext(ctx, cont(ctx, a), b ? cont(ctx, b) : NULL, (float) j->p[0], 0.0f);
   } else if (strcmp(op, "causal_mask") == 0) {
-    r = ggml_diag_mask_inf(ctx, cont(ctx, a), 0);
+    /* ggml 1.0 removed DIAG_MASK_INF: keep the lower triangle with its
+       diagonal and add -Inf above it. The -Inf mask is filled into a fresh
+       leaf, so it needs no gradient, and TRI's backward masks the gradient
+       as DIAG_MASK_INF's did. */
+    struct ggml_tensor *x = cont(ctx, a);
+    struct ggml_tensor *m = ggml_fill(ctx, ggml_new_tensor(ctx, x->type, GGML_MAX_DIMS, x->ne), -INFINITY);
+    r = ggml_add(ctx, ggml_tri(ctx, x, GGML_TRI_TYPE_LOWER_DIAG), ggml_tri(ctx, m, GGML_TRI_TYPE_UPPER));
   } else if (strcmp(op, "rope") == 0) {
     r = ggml_rope_ext(ctx, cont(ctx, a), b, NULL, j->ip[0], j->ip[1], 0,
                       (float) j->p[0], 1.0f, 0.0f, 1.0f, 0.0f, 0.0f);

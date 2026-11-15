@@ -82,7 +82,7 @@
   `.github/workflows/build-flags.yaml` and `native-checks.yaml`; R's
   `check.R` at the `wch/r-source` trunk for the non-portable-flag
   NOTE. Nothing was built for this revision.
-- **Source:** upstream ggml (`ggml-org/ggml`) at tag `v0.26.0`
+- **Source:** upstream ggml (`ggml-org/ggml`) at tag `v1.0.0` (was `v0.26.0` until 2026-11-15)
   (`d7cb574`, 2026-10-05; the default branch's head was `ffa4e8b`, the
   same day, a script change only), `LICENSE` (MIT), `CMakeLists.txt`
   (`GGML_VERSION 0.26.0`, options `GGML_NATIVE`, `GGML_OPENMP`,
@@ -461,7 +461,7 @@ state so that training resumes exactly (D42, §6.6).
 | Public C prefix | `zulm_` for the table; internal `zlm_` |
 | From C | `R_GetCCallable("zulm", "zulm_api_v1")` |
 | Hides symbols | yes (R3; a linker version script, §13.3) |
-| Vendored code | ggml CPU subset at `v0.26.0`, plus patches; nothing else |
+| Vendored code | ggml CPU subset at `v1.0.0`, plus patches; nothing else |
 | Family imports | `zurand` (`Imports`, `LinkingTo`) for random numbers (§7.2) |
 | `Depends: R` | 4.1 (R2) |
 | Language | en-GB (R2) |
@@ -916,7 +916,7 @@ patch (§9.3) lands upstream:
 - **GELU** is forward-only until upstream has its backward; the modules
   default to SwiGLU and SiLU, which have one.
 - **Attention** is the plain form: `crossprod(k, q)`, scale, causal
-  mask (`ggml_diag_mask_inf`), softmax, `crossprod(t(v), a)`. Upstream's
+  mask (`ggml_tri` plus a filled `-Inf` triangle; `ggml_diag_mask_inf` until ggml 1.0), softmax, `crossprod(t(v), a)`. Upstream's
   softmax backward accepts a mask that needs no gradient, so
   `zl_softmax(mask =)` works in training. Heads are a reshape to
   `c(dh, heads, T, B)` and a permutation, within four dimensions.
@@ -1850,7 +1850,7 @@ now.
 
 | # | Patch | Why | Workaround meanwhile |
 | --- | --- | --- | --- |
-| P1 | `MEAN` backward accumulates | asserts (below) | `sum_rows` + scale |
+| P1 | `MEAN` backward accumulates | asserts (below) | `sum_rows` + scale; **upstream from v1.0.0, patch dropped 2026-11-15** |
 | P2 | `SUB`, `DIV` broadcast backward | asserts (below) | `a + neg(b)` |
 | P3 | `NORM` backward (LayerNorm) | missing | §6.3 composition |
 | P4 | `GELU` backward | missing | SwiGLU, SiLU |
