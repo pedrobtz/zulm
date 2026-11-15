@@ -127,7 +127,6 @@ test_that("operations without a gradient are refused before ggml sees them", {
   refuse(function(w) zl_sigmoid(w), "SIGMOID")
   refuse(function(w) zl_clamp(w, -1, 1), "CLAMP")
   refuse(function(w) zl_cumsum(w), "CUMSUM")
-  refuse(function(w) zl_reshape(zl_tri(zl_reshape(w, c(2, 2, 3))), c(4, 3)), "TRI")
   refuse(function(w) zl_view(zl_concat(w, w, 1), c(4, 3)), "CONCAT")
   refuse(function(w) zl_view(zl_pad(w, 1), c(4, 3)), "PAD")
   refuse(function(w) zl_cast(zl_cast(w, "f16"), "f32"), "CPY")
@@ -175,9 +174,10 @@ test_that("trainer arguments are checked", {
   expect_output(print(zl_adamw()), "AdamW")
 })
 
-test_that("patches P1, P2 and P7 are vendored, and their cases train", {
+test_that("patches P2 and P7 are vendored, and the P1 and P2 cases train", {
+  # P1 (MEAN backward) is upstream from ggml 1.0.0; its case still trains.
   expect_true(all(c(
-    "p01-mean-backward-accumulates.patch", "p02-sub-div-broadcast-backward.patch",
+    "p02-sub-div-broadcast-backward.patch",
     "p07-opt-global-norm-clipping.patch", "p08-c23-static-assert.patch",
     "p09-gguf-type-range.patch", "p10-function-pointer-types.patch",
     "p11-gguf-key-type-range.patch"

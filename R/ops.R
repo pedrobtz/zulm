@@ -387,7 +387,7 @@ zl_get_rows <- function(x, idx) {
 #' `zl_where(mask, a, b)` is `mask * a + (1 - mask) * b` for a mask of 0s
 #' and 1s. `zl_clamp()` limits values to `[lo, hi]`. `zl_tri()` keeps one
 #' triangle of each matrix, as [lower.tri()] and [upper.tri()] select it,
-#' and sets the rest to zero. `zl_clamp()` and `zl_tri()` have no gradient.
+#' and sets the rest to zero. `zl_clamp()` has no gradient.
 #'
 #' @param mask,a,b,x Tensors.
 #' @param lo,hi Numbers.

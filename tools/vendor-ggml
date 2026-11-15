@@ -12,7 +12,7 @@
 # Patch drafts under tools/patches/drafts/ are not applied.
 set -eu
 
-TAG_DEFAULT=v0.26.0
+TAG_DEFAULT=v1.0.0
 REPO=https://github.com/ggml-org/ggml
 
 here=$(cd "$(dirname "$0")/.." && pwd)
@@ -76,7 +76,8 @@ done
 
 patches=$(cd "$here/tools/patches" 2>/dev/null && ls *.patch 2>/dev/null | LC_ALL=C sort || true)
 for p in $patches; do
-  patch -s -p1 -d "$out" < "$here/tools/patches/$p"
+  # -N: a patch upstream already contains fails instead of being reversed.
+  patch -s -N -p1 -d "$out" < "$here/tools/patches/$p"
 done
 
 version=${tag#v}

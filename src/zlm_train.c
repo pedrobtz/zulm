@@ -49,13 +49,12 @@ static int unary_has_backward(enum ggml_unary_op u) {
 }
 
 /* Whether ggml computes `t`'s backward pass, given which sources need a
-   gradient. Read from ggml_compute_backward() at v0.26.0 with patches P1,
-   P2 and P7 (design §9.3). */
+   gradient. Read from ggml_compute_backward() at v1.0.0 with patches P2 and
+   P7 (design §9.3). */
 static int has_backward(const struct ggml_tensor *t, const int *src_needs) {
   switch (t->op) {
     case GGML_OP_DUP:
     case GGML_OP_ADD:
-    case GGML_OP_ADD1:
     case GGML_OP_ACC:
     case GGML_OP_SUB:
     case GGML_OP_MUL:
@@ -78,8 +77,7 @@ static int has_backward(const struct ggml_tensor *t, const int *src_needs) {
     case GGML_OP_VIEW:
     case GGML_OP_PERMUTE:
     case GGML_OP_TRANSPOSE:
-    case GGML_OP_DIAG_MASK_INF:
-    case GGML_OP_DIAG_MASK_ZERO:
+    case GGML_OP_TRI:
     case GGML_OP_ROPE:
       return 1;
     case GGML_OP_CROSS_ENTROPY_LOSS:
@@ -141,7 +139,6 @@ static int ignores_src(const struct ggml_tensor *t, int j) {
 static int passes_grad(const struct ggml_tensor *t, int j) {
   switch (t->op) {
     case GGML_OP_DUP:
-    case GGML_OP_ADD1:
     case GGML_OP_ACC:
     case GGML_OP_SUB:
       return j == 0;
@@ -158,7 +155,7 @@ static int passes_grad(const struct ggml_tensor *t, int j) {
    kernels, which assert nb[0] is the element size), 0 when none (a
    builder asserts contiguity: scale, the reshape inside cpy and cont,
    neg, mean; or a kernel does). Read from ggml_compute_backward() and the
-   CPU kernels at v0.26.0. */
+   CPU kernels at v1.0.0. */
 static int takes_noncontiguous(const struct ggml_tensor *t, const int *src_needs) {
   switch (t->op) {
     case GGML_OP_RESHAPE:
@@ -173,7 +170,6 @@ static int takes_noncontiguous(const struct ggml_tensor *t, const int *src_needs
       /* a broadcast second source's gradient is ggml_repeat_back() of
          this one, whose kernel asserts contiguous rows */
       return !src_needs[1] || ggml_are_same_shape(t->src[1], t) ? 2 : 0;
-    case GGML_OP_ADD1:
     case GGML_OP_SUB:
       /* the second source's gradient is ggml_mean(), ggml_neg() or
          ggml_repeat_back() of this one */

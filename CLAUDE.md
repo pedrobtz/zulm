@@ -257,7 +257,7 @@ request changes, compared with its merge base:
 
 ## Vendored native code
 
-ggml's CPU subset (MIT), pinned at tag `v0.26.0`, lives under `src/ggml/`,
+ggml's CPU subset (MIT), pinned at tag `v1.0.0`, lives under `src/ggml/`,
 written by `tools/vendor-ggml` (design §9), which records tag, commit,
 patches, stripped pragmas and checksums in `src/ggml/VERSION`.
 
