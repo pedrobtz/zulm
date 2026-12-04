@@ -155,3 +155,40 @@ test_that("a tensor type outside ggml's range is zulm_file_error", {
   expect_s3_class(zl_load(path), "zl_params")
   for (bad in cases) expect_error(zl_load(bad), class = "zulm_file_error")
 })
+
+test_that("a causal mask on non-square scores runs instead of asserting", {
+  # ggml 1.0 replaced DIAG_MASK_INF with TRI, which asserts square
+  # matrices; the fuzz target for graphs reached that assertion
+  p <- zl_params()
+  g <- zl_graph(function(x) zl_causal_mask(x$a), p, inputs = list(a = c(3, 2)))
+  out <- zl_forward(g, list(a = matrix(1, 3, 2)))$output
+  expect_identical(out, matrix(c(1, -Inf, -Inf, 1, 1, -Inf), 3, 2))
+})
+
+test_that("a GGUF header claiming more data than the file holds allocates nothing", {
+  # the files target grew to 4 GiB on a short file whose tensor fit under
+  # the memory cap: zl_load() reserved the store before reading the data
+  p <- zl_params()
+  zl_param(p, "zzzz", c(2, 2))
+  path <- withr::local_tempfile(fileext = ".gguf")
+  zl_save(p, path)
+  # ne (2 x i64) after the name and n_dims: claim 65536 x 65536 f32, 16 GiB,
+  # past the default cap, so a reservation would fail as zulm_memory_error
+  big <- gguf_poke(path, "zzzz", 4L, 65536L)
+  bigger <- gguf_poke(big, "zzzz", 12L, 65536L)
+  withr::defer(unlink(c(big, bigger)))
+  expect_error(zl_load(bigger), class = "zulm_file_error")
+  # the file ends with the 16 bytes of data and 16 of alignment padding:
+  # cutting into the padding loads, cutting into the data is refused
+  bytes <- readBin(path, "raw", file.size(path))
+  cut <- function(k) {
+    out <- tempfile(fileext = ".gguf")
+    writeBin(bytes[seq_len(length(bytes) - k)], out)
+    out
+  }
+  cuts <- lapply(c(15L, 16L, 17L), cut)
+  withr::defer(unlink(unlist(cuts)))
+  expect_identical(zl_param_get(zl_load(cuts[[1]]), "zzzz"), zl_param_get(p, "zzzz"))
+  expect_identical(zl_param_get(zl_load(cuts[[2]]), "zzzz"), zl_param_get(p, "zzzz"))
+  expect_error(zl_load(cuts[[3]]), class = "zulm_file_error")
+})
