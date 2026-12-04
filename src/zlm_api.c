@@ -65,7 +65,7 @@ static int zulm_type(enum ggml_type t) {
 static const char *api_ggml_version(void) {
   static char v[256] = "";
   if (v[0] == '\0') {
-    /* "1.0.0+p2,p7,...": the patch numbers of ZULM_GGML_PATCHES, whose
+    /* "1.2.0+p2,p7,...": the patch numbers of ZULM_GGML_PATCHES, whose
        files are named pNN-<what>.patch */
     size_t n = (size_t) snprintf(v, sizeof v, "%s", ggml_version());
     const char *start = ZULM_GGML_PATCHES, *p = start;

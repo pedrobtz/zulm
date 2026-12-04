@@ -82,8 +82,9 @@
   `.github/workflows/build-flags.yaml` and `native-checks.yaml`; R's
   `check.R` at the `wch/r-source` trunk for the non-portable-flag
   NOTE. Nothing was built for this revision.
-- **Source:** upstream ggml (`ggml-org/ggml`) at tag `v1.0.0` (was `v0.26.0` until 2026-11-15)
-  (`d7cb574`, 2026-10-05; the default branch's head was `ffa4e8b`, the
+- **Source:** upstream ggml (`ggml-org/ggml`) at tag `v1.2.0`
+  (`4b32604`), vendored 2026-12-04 (D43); `v1.0.0` from 2026-11-15
+  and, before that, `v0.26.0` (`d7cb574`, 2026-10-05; the default branch's head was `ffa4e8b`, the
   same day, a script change only), `LICENSE` (MIT), `CMakeLists.txt`
   (`GGML_VERSION 0.26.0`, options `GGML_NATIVE`, `GGML_OPENMP`,
   `GGML_LLAMAFILE`, `GGML_BACKEND_DL`, `GGML_CPU_ALL_VARIANTS`),
@@ -461,7 +462,7 @@ state so that training resumes exactly (D42, §6.6).
 | Public C prefix | `zulm_` for the table; internal `zlm_` |
 | From C | `R_GetCCallable("zulm", "zulm_api_v1")` |
 | Hides symbols | yes (R3; a linker version script, §13.3) |
-| Vendored code | ggml CPU subset at `v1.0.0`, plus patches; nothing else |
+| Vendored code | ggml CPU subset at `v1.2.0`, plus patches; nothing else |
 | Family imports | `zurand` (`Imports`, `LinkingTo`) for random numbers (§7.2) |
 | `Depends: R` | 4.1 (R2) |
 | Language | en-GB (R2) |
@@ -767,18 +768,19 @@ zl_sin(x); zl_cos(x)
 zl_cumsum(x)             # along the first dim; forward only
 # activations
 zl_relu(x); zl_silu(x); zl_softplus(x); zl_gelu(x)   # gelu: forward only
-zl_sigmoid(x); zl_tanh(x)                            # forward only
+zl_sigmoid(x)                                        # forward only
+zl_tanh(x)
 zl_swiglu(gate, up)
 # products and shape
 zl_crossprod(a, b)       # t(a) %*% b on the first two dims, batched
 zl_reshape(x, dim); zl_permute(x, perm); zl_t(x); zl_cont(x)
 zl_view(x, dim, offset = 0)
-zl_concat(a, b, axis)    # forward only
+zl_concat(a, b, axis)
 zl_pad(x, after)         # zeros after each dim; forward only
 zl_get_rows(x, idx)      # rows of a matrix by i32 index
-# selection and clipping (forward only)
+# selection and clipping
 zl_where(mask, a, b)     # mask: 0/1 f32 tensor; mask * a + (1 - mask) * b
-zl_clamp(x, lo, hi)
+zl_clamp(x, lo, hi)      # forward only
 zl_tri(x, type = c("lower", "upper", "lower_strict", "upper_strict"))
 # attention pieces and normalisation
 zl_softmax(x, mask = NULL, scale = 1)   # mask: additive f32 of dims
@@ -808,10 +810,13 @@ its weight as `c(n_in, n_out)` and computes `crossprod(W, x)`.
 Forward-only operations are ordinary nodes that the backward pre-check
 (§6.2) refuses on a gradient path with `zulm_unsupported_backward`.
 They exist for the inference graphs of §1.2 and the sampling graphs of
-§6.4, and each costs one upstream builder (`ggml_concat`, `ggml_pad`,
-`ggml_clamp`, `ggml_cumsum`, `ggml_tri`, the `SIGMOID` and `TANH`
-unaries) or a composition of operations that have gradients
-(`zl_where()`, which therefore has one). `zl_rope(mode = "half")` is
+§6.4, and each costs one upstream builder (`ggml_pad`, `ggml_clamp`,
+`ggml_cumsum`, the `SIGMOID` unary) or a composition of operations that
+have gradients (`zl_where()`, which therefore has one). `zl_tri()` has
+had a gradient since ggml 1.0.0, `zl_tanh()` since 1.1.1 and
+`zl_concat()` since 1.2.0 (Stage 15, 2026-12-04); a join whose gradient
+arrives with sparse rows (through `zl_t()`) is refused, as upstream
+views that gradient with the element size as its first stride. `zl_rope(mode = "half")` is
 ggml's `GGML_ROPE_TYPE_NEOX`, cosines on the first half of the rotated
 dimensions and sines on the second, the convention of TimesFM,
 Chronos-2 and most Hugging Face checkpoints; `"interleaved"` is
@@ -1698,7 +1703,7 @@ typedef struct zulm_store zulm_store;     /* opaque */
 
 typedef struct {
   size_t struct_size;
-  const char *(*ggml_version)(void);          /* "0.26.0+p2" */
+  const char *(*ggml_version)(void);          /* "1.2.0+p2,p7,p8,p10" */
   const char *(*message)(void);  /* this thread's last failure */
   /* handles from R objects; main thread only */
   zulm_graph *(*graph_from_sexp)(SEXP g);
@@ -1858,10 +1863,25 @@ now.
 | P6 | backward hook for `CUSTOM` | missing | DFT by product |
 | P7 | global-norm clipping in `ggml-opt` | missing (§6.4) | `clip_norm` refused |
 | P8 | no `static_assert` macro under C23 | warns (below) | none: vendored |
-| P9 | GGUF tensor type checked before it is a `ggml_type` | UB (below) | none: vendored |
+| P9 | GGUF tensor type checked before it is a `ggml_type` | UB (below) | none; **upstream from v1.1.0, patch dropped 2026-12-04** |
 | P10 | type-table functions called through their own types | UB (below) | none: vendored |
-| P11 | GGUF key type checked before it is a `gguf_type` | UB (below) | none: vendored |
+| P11 | GGUF key type checked before it is a `gguf_type` | UB (below) | none; **upstream from v1.1.0, patch dropped 2026-12-04** |
 | P12 | optimiser state accessors in `ggml-opt` | missing (§6.6) | trainer state refused |
+
+**Status, Stage 15 (2026-12-04).** `v1.2.0` (`4b32604`) is vendored
+with P2, P7, P8 and P10. `gguf.cpp` reads a key's type, an array's
+element type and a tensor's type into an `int32_t` initialised to `-1`
+and range-checks it before any enum conversion, so P9 and P11 are
+dropped; the fuzz findings that motivated them still fail with
+`zulm_file_error` (`test-fuzz-findings.R`). P2's and P10's `ggml.c`
+hunks were re-anchored to the new line numbers: a hunk that applies at
+an offset leaves a `.orig` backup, which `tools/vendor-ggml` now
+refuses. Upstream's `ggml.c` static-asserts `GGML_VERSION_MAJOR`, so
+the generated `ggml-version.h` defines the major, minor and patch
+numbers. `TANH` (from `v1.1.1`) and `CONCAT` (from `v1.2.0`) have
+backward passes and join the pre-check (§6.2); `CONCAT` takes a
+gradient with dense rows only. P2, P7, P8 and P10 stay: ggml#1661,
+#1662 and #1663 are open.
 
 **Status, re-plan (2026-12-04).** Upstream `v1.0.0` fixed `MEAN`
 backward (P1), and `v1.1.0` reads both GGUF types into an `int32_t`
@@ -1970,19 +1990,22 @@ without one, is suspended for P8 alone.
   examples lack and a plausible contribution; if upstream declines, the
   patch stays, as §18 says.
 
-The backward-supported set after P1–P2, read from
-`ggml_compute_backward` at `v0.26.0` and re-read at upstream's default
-branch on 2026-10-13, unchanged: `DUP`, `ADD`, `ADD1`, `ACC`,
+The backward-supported set with P2, read from `ggml_compute_backward`
+at `v1.2.0` (2026-12-04; first read at `v0.26.0`): `DUP`, `ADD`, `ACC`,
 `SUB`, `MUL`, `DIV`, `SQR`, `SQRT`, `LOG`, `SIN`, `COS`, `SUM`,
 `SUM_ROWS`, `MEAN`, `REPEAT`, `REPEAT_BACK`, `RMS_NORM`, `MUL_MAT`,
 `SCALE`, `SET`, `CPY`, `CONT`, `RESHAPE`, `VIEW`, `PERMUTE`,
-`TRANSPOSE`, `GET_ROWS`, `DIAG_MASK_INF`, `DIAG_MASK_ZERO`, `SOFT_MAX`
-(mask without gradient), `ROPE`, `IM2COL`, `POOL_2D`,
-`CROSS_ENTROPY_LOSS`, unary `ABS`, `SGN`, `NEG`, `STEP`, `RELU`, `SILU`,
-`EXP`, `EXPM1`, `SOFTPLUS`, and split `SWIGLU`. Not supported: `NORM`,
-`CONCAT`, `GELU`, `TANH`, `SIGMOID`, `CLAMP`, `CUMSUM`, `PAD`, `TRI`,
-`ARGSORT`, `TOP_K`, `SET_ROWS`, `FLASH_ATTN_EXT`, the custom
-operations and every other operation; §5.3 marks each of these
+`TRANSPOSE`, `GET_ROWS`, `TRI` (from `v1.0.0`), `CONCAT` (from
+`v1.2.0`), `SOFT_MAX` (mask without gradient), `ROPE`, `IM2COL`,
+`POOL_2D`, `CROSS_ENTROPY_LOSS`, unary `ABS`, `SGN`, `NEG`, `STEP`,
+`RELU`, `SILU`, `EXP`, `EXPM1`, `SOFTPLUS`, `TANH` (from `v1.1.1`),
+and split `SWIGLU`. `ADD1`, `DIAG_MASK_INF` and `DIAG_MASK_ZERO` left
+the list with `v1.0.0`, which removed those operations. Upstream
+gained a `SIGMOID` backward between `v1.0.0` and `v1.1.1`; zulm's
+pre-check still refuses it, as no stage has tested it. Not supported:
+`NORM`, `GELU`, `CLAMP`,
+`CUMSUM`, `PAD`, `ARGSORT`, `TOP_K`, `SET_ROWS`, `FLASH_ATTN_EXT`, the
+custom operations and every other operation; §5.3 marks each of these
 forward-only and the pre-check of §6.2 refuses them on a gradient path.
 
 ## 10. Errors
@@ -2092,7 +2115,7 @@ from `zl_step()`).
   the Arrow type map on streams built from the input. A finding is a
   crash, a sanitizer report, a ggml assertion or an R error without a
   zulm class. The first runs found fifteen; each is fixed and pinned
-  in `test-fuzz-findings.R` (or, for P11, `test-persist.R`). Most were
+  in `test-fuzz-findings.R`. Most were
   gradients a permutation leaves outside the canonical layout, which
   ggml's backward and kernels assert against in places the pre-check
   of §6.2 now follows.

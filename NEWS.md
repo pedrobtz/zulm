@@ -6,7 +6,7 @@
   files, state tensors for decoding, training batches from Arrow streams,
   and a versioned C interface for other packages.
 
-* Bundles the CPU subset of 'ggml' v1.0.0, built once per instruction-set
+* Bundles the CPU subset of 'ggml' v1.2.0, built once per instruction-set
   level (`baseline`, `sse42` and `avx2` on x86-64, `neon` on arm64); the
   best level the CPU supports is loaded with the package, and
   `options(zulm.variant =)` forces another.
@@ -57,14 +57,16 @@
   'ggml-opt', with gradient accumulation and global-norm clipping
   (`clip_norm`); `zl_step()` trains on one batch, `zl_grad()` returns a
   parameter's gradient, and `zl_reset()` clears the optimiser's state.
-  An operation without a gradient between a parameter and the loss is
-  refused with `zulm_unsupported_backward`, naming it and its call.
+  `zl_tanh()`, `zl_concat()`, `zl_tri()` and `zl_causal_mask()` have
+  gradients. An operation without a gradient between a parameter and the
+  loss is refused with `zulm_unsupported_backward`, naming it and its
+  call.
 
 * `zl_graph()` and `zl_trainer()` collect garbage when graphs and trainers
   no longer referenced hold over 128 MB, which R's collector does not see.
 
-* The bundled 'ggml' carries patches for the gradients of `MEAN`, `SUB`
-  and `DIV` with broadcasting, and for gradient clipping in 'ggml-opt'.
+* The bundled 'ggml' carries patches for the gradients of `SUB` and `DIV`
+  with broadcasting, and for gradient clipping in 'ggml-opt'.
 
 * A NaN reaching `zl_softmax()` no longer stops R, a transposed column
   enters arithmetic and other kernels correctly, and graphs reserve

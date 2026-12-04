@@ -24,16 +24,16 @@ exit criteria. `CLAUDE.md` orients; the design decides.
 
 ## Current state
 
-Verified 2026-10-15: Stage 12 of the roadmap. ggml v0.26.0's CPU subset
+Verified 2026-12-04: Stage 15 of the roadmap. ggml v1.2.0's CPU subset
 is vendored and builds as CPU-dispatched variants (Stage 1). Stores and
 GGUF (Stage 2), graphs and operations (Stage 3), training (Stage 4),
 zurand draws with fixed-order loss sums (Stage 5), modules and PyTorch
 fixtures (Stage 6), the thread pool (Stage 7), safetensors and f16 and
 bf16 weights (Stage 8), state tensors and the graph cache (Stage 9),
 flash attention (Stage 10), Arrow batches (Stage 11) and the C table
-`zulm_api_v1` (Stage 12) exist; fuzzing, benchmarks and documentation
-come in Stage 13. Patches P1, P2, P7, P8, P9, P10 and P11 are vendored;
-none has an upstream pull request yet (design §9.3).
+`zulm_api_v1` (Stage 12) exist. Patches P2, P7, P8 and P10 are
+vendored; P1, P9 and P11 are upstream now. None has an upstream pull
+request yet (design §9.3).
 
 ## Stage tracking
 
@@ -257,7 +257,7 @@ request changes, compared with its merge base:
 
 ## Vendored native code
 
-ggml's CPU subset (MIT), pinned at tag `v1.0.0`, lives under `src/ggml/`,
+ggml's CPU subset (MIT), pinned at tag `v1.2.0`, lives under `src/ggml/`,
 written by `tools/vendor-ggml` (design §9), which records tag, commit,
 patches, stripped pragmas and checksums in `src/ggml/VERSION`.
 
