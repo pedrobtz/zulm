@@ -49,6 +49,61 @@ test_that("reductions and elementwise functions have gradients", {
              list(g = s, u = a))
 })
 
+test_that("tanh has a gradient", {
+  # TANH has a backward pass from ggml 1.1.1
+  withr::local_seed(46)
+  s <- rand_array(c(4, 3, 2), -1.5, 1.5)
+  grad_check(function(x, p) zl_tanh(zl_param_tensor(p, "s")), list(s = s))
+  # a permuted gradient reaches it with dense rows
+  grad_check(function(x, p) zl_permute(zl_tanh(zl_param_tensor(p, "s")), c(1, 3, 2)) * 1, list(s = s))
+})
+
+test_that("concat has a gradient along every axis, with unequal lengths", {
+  # CONCAT has a backward pass from ggml 1.2.0
+  withr::local_seed(47)
+  base <- c(3, 2, 2, 2)
+  for (axis in 1:4) {
+    da <- base
+    db <- base
+    db[axis] <- base[axis] + 1
+    a <- rand_array(da)
+    b <- rand_array(db)
+    grad_check(function(x, p) zl_concat(zl_param_tensor(p, "a"), zl_param_tensor(p, "b"), axis),
+               list(a = a, b = b))
+    # one operand a parameter, the other an input
+    grad_check(function(x, p) zl_concat(x$a, zl_param_tensor(p, "b"), axis),
+               list(b = b), list(a = da), list(a = a))
+  }
+  # the same tensor on both sides, a permuted operand, and a permuted
+  # gradient with dense rows arriving at the join
+  a <- rand_array(c(3, 2))
+  grad_check(function(x, p) zl_concat(zl_param_tensor(p, "a"), zl_param_tensor(p, "a"), 2), list(a = a))
+  grad_check(function(x, p) zl_concat(zl_t(zl_param_tensor(p, "a")), zl_param_tensor(p, "b"), 1),
+             list(a = a, b = rand_array(c(4, 3))))
+  a3 <- rand_array(c(3, 2, 2))
+  for (axis in 1:3) {
+    db <- c(3, 2, 2)
+    db[axis] <- 1
+    grad_check(function(x, p) {
+      zl_permute(zl_concat(zl_param_tensor(p, "a"), zl_param_tensor(p, "b"), axis), c(1, 3, 2)) * 1
+    }, list(a = a3, b = rand_array(db)))
+  }
+})
+
+test_that("concat refuses a gradient whose rows are not dense", {
+  # its backward views the gradient with the element size as first stride;
+  # ggml asserts against a transposed one while building the graphs
+  p <- zl_params()
+  zl_param(p, "a", c(3, 2))
+  zl_param(p, "b", c(4, 2))
+  g <- zl_graph(
+    function(x) list(loss = zl_sum(zl_t(zl_concat(zl_param_tensor(p, "a"), zl_param_tensor(p, "b"), 1)) * x$w)),
+    p, list(w = c(2, 7)), loss = "loss"
+  )
+  err <- expect_error(zl_trainer(g, zl_sgd()), class = "zulm_unsupported_backward")
+  expect_match(err$op, "CONCAT")
+})
+
 test_that("products and shapes have gradients", {
   withr::local_seed(43)
   # the weight broadcasts over the third dimension of b

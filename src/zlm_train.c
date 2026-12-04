@@ -42,6 +42,7 @@ static int unary_has_backward(enum ggml_unary_op u) {
     case GGML_UNARY_OP_EXP:
     case GGML_UNARY_OP_EXPM1:
     case GGML_UNARY_OP_SOFTPLUS:
+    case GGML_UNARY_OP_TANH:
       return 1;
     default:
       return 0;
@@ -49,7 +50,7 @@ static int unary_has_backward(enum ggml_unary_op u) {
 }
 
 /* Whether ggml computes `t`'s backward pass, given which sources need a
-   gradient. Read from ggml_compute_backward() at v1.0.0 with patches P2 and
+   gradient. Read from ggml_compute_backward() at v1.2.0 with patches P2 and
    P7 (design §9.3). */
 static int has_backward(const struct ggml_tensor *t, const int *src_needs) {
   switch (t->op) {
@@ -79,6 +80,7 @@ static int has_backward(const struct ggml_tensor *t, const int *src_needs) {
     case GGML_OP_TRANSPOSE:
     case GGML_OP_TRI:
     case GGML_OP_ROPE:
+    case GGML_OP_CONCAT:
       return 1;
     case GGML_OP_CROSS_ENTROPY_LOSS:
       /* ggml has no gradient for the labels */
@@ -155,7 +157,7 @@ static int passes_grad(const struct ggml_tensor *t, int j) {
    kernels, which assert nb[0] is the element size), 0 when none (a
    builder asserts contiguity: scale, the reshape inside cpy and cont,
    neg, mean; or a kernel does). Read from ggml_compute_backward() and the
-   CPU kernels at v1.0.0. */
+   CPU kernels at v1.2.0. */
 static int takes_noncontiguous(const struct ggml_tensor *t, const int *src_needs) {
   switch (t->op) {
     case GGML_OP_RESHAPE:
@@ -183,6 +185,11 @@ static int takes_noncontiguous(const struct ggml_tensor *t, const int *src_needs
     case GGML_OP_COS:
     case GGML_OP_GLU:
       return 1;
+    case GGML_OP_CONCAT:
+      /* each source's gradient is ggml_cont() of a view of this one, laid
+         out with its strides past the first: the view takes the element
+         size as the first stride */
+      return 1;
     case GGML_OP_UNARY:
       switch (ggml_get_unary_op(t)) {
         case GGML_UNARY_OP_ABS:
@@ -190,6 +197,7 @@ static int takes_noncontiguous(const struct ggml_tensor *t, const int *src_needs
         case GGML_UNARY_OP_EXP:
         case GGML_UNARY_OP_EXPM1:
         case GGML_UNARY_OP_SOFTPLUS:
+        case GGML_UNARY_OP_TANH:
           return 1;
         default:
           return 0;

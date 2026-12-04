@@ -91,9 +91,9 @@ zlm_check_num <- function(x, what) {
 #' `zl_mean_rows()` reduce the first dimension to 1; `zl_cumsum()` takes
 #' cumulative sums along it. The others apply elementwise.
 #'
-#' `zl_cumsum()`, `zl_gelu()`, `zl_sigmoid()` and `zl_tanh()` have no
-#' gradient: they serve inference and sampling graphs, and training refuses
-#' them on a gradient path.
+#' `zl_cumsum()`, `zl_gelu()` and `zl_sigmoid()` have no gradient: they
+#' serve inference and sampling graphs, and training refuses them on a
+#' gradient path.
 #'
 #' @param x A tensor.
 #' @param s A number.
@@ -265,8 +265,8 @@ zl_swiglu <- function(gate, up) {
 #' (counting from 0) of a contiguous tensor. `zl_concat()` joins two
 #' tensors along `axis`, `zl_pad()` appends zeros after each dimension,
 #' and `zl_get_rows()` selects columns of a matrix (rows in 'ggml''s
-#' terms) by an integer input, counting from 0. `zl_concat()` and
-#' `zl_pad()` have no gradient.
+#' terms) by an integer input, counting from 0. `zl_pad()` has no
+#' gradient.
 #'
 #' @param a,b,x Tensors.
 #' @param dim New dimensions: one to four positive whole numbers.
