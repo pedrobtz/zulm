@@ -1,7 +1,7 @@
 From: Pedro Baltazar <pedrobtz@gmail.com>
 Subject: [PATCH P12] ggml-opt : accessors for the optimizer state
 
-Upstream pull request: (not opened yet; issue ggml#XXXX, see design §9.3)
+Upstream pull request: (not opened yet; issue https://github.com/ggml-org/ggml/issues/1716, see design §9.3)
 
 ggml-opt keeps the AdamW moments of each parameter (grad_m, grad_v) and
 the step count that the bias correction reads (iter) private, so a
