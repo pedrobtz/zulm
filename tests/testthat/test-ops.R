@@ -254,10 +254,13 @@ test_that("softmax matches R with masks of every broadcast shape", {
 })
 
 test_that("causal_mask hides every key after its query", {
-  x <- matrix(1, 4, 4)
-  out <- run_graph(function(x) zl_causal_mask(x$x), list(x = c(4, 4)), list(x = x))
+  # built from TRI since ggml 1.0.0 removed DIAG_MASK_INF: the base-R
+  # lower triangle (key after query) becomes -Inf, the rest is kept
+  withr::local_seed(21)
+  x <- rand_array(c(4, 4, 3))
+  out <- run_graph(function(x) zl_causal_mask(x$x), list(x = c(4, 4, 3)), list(x = x))
   want <- x
-  want[row(want) > col(want)] <- -Inf
+  want[lower.tri(want[, , 1])] <- -Inf # recycled over the third dimension
   expect_identical(out$output, want)
 })
 

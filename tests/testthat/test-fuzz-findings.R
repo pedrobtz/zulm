@@ -116,3 +116,42 @@ test_that("a half-precision product cannot carry a gradient to its second operan
   out <- zl_forward(g, list(a = matrix(1, 4, 2)))$loss
   expect_identical(out, 24)
 })
+
+test_that("a metadata type outside GGUF's range is zulm_file_error", {
+  # was patch P11 until ggml 1.2.0, which reads the type into an int32_t:
+  # loading such a value into a gguf_type was undefined behaviour
+  p <- zl_params()
+  zl_param(p, "w", 2)
+  path <- withr::local_tempfile(fileext = ".gguf")
+  zl_save(p, path, metadata = list(zzzz = 1, yyyy = c(1, 2)))
+  # a key-value pair is the key, the value's type (i32), then the value;
+  # an array's type is followed by its element type (i32) and length
+  cases <- list(
+    gguf_poke(path, "zzzz", 0L, 999L),
+    gguf_poke(path, "zzzz", 0L, -1L),
+    gguf_poke(path, "yyyy", 4L, 999L),
+    gguf_poke(path, "yyyy", 4L, -1L),
+    gguf_poke(path, "yyyy", 4L, 9L), # an array of arrays
+    gguf_poke(path, "zzzz") # cut before the type
+  )
+  withr::defer(unlink(unlist(cases)))
+  expect_s3_class(zl_load(path), "zl_params")
+  for (bad in cases) expect_error(zl_load(bad), class = "zulm_file_error")
+})
+
+test_that("a tensor type outside ggml's range is zulm_file_error", {
+  # was patch P9 until ggml 1.2.0, as above for a ggml_type
+  p <- zl_params()
+  zl_param(p, "zzzz", c(2, 2))
+  path <- withr::local_tempfile(fileext = ".gguf")
+  zl_save(p, path)
+  # tensor info: the name, n_dims (u32), ne (n_dims x i64), type (i32)
+  cases <- list(
+    gguf_poke(path, "zzzz", 4L + 8L * 2L, 999L),
+    gguf_poke(path, "zzzz", 4L + 8L * 2L, -1L),
+    gguf_poke(path, "zzzz", 4L + 8L * 2L, 4L) # a removed type
+  )
+  withr::defer(unlink(unlist(cases)))
+  expect_s3_class(zl_load(path), "zl_params")
+  for (bad in cases) expect_error(zl_load(bad), class = "zulm_file_error")
+})
