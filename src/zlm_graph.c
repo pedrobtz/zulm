@@ -654,6 +654,9 @@ static void validate(zlm_opjob *j, SEXP call) {
       shape_error(call, op, a, b, "pos must be a vector with one position per third-dimension slice of x");
     if (j->ip[0] < 2 || j->ip[0] > a->ne[0] || j->ip[0] % 2 != 0)
       shape_error(call, op, a, NULL, "n_dims must be even and at most the first dimension");
+    /* the CPU kernel copies the channels past n_dims in pairs, reading and
+       writing one element past an odd first dimension (a fuzz finding) */
+    if (a->ne[0] % 2 != 0) shape_error(call, op, a, NULL, "x's first dimension must be even");
     return;
   }
   if (strcmp(op, "reshape") == 0 && a->type == GGML_TYPE_I32) {

@@ -192,3 +192,19 @@ test_that("a GGUF header claiming more data than the file holds allocates nothin
   expect_identical(zl_param_get(zl_load(cuts[[2]]), "zzzz"), zl_param_get(p, "zzzz"))
   expect_error(zl_load(cuts[[3]]), class = "zulm_file_error")
 })
+
+test_that("rope refuses an odd head width instead of copying past it", {
+  # ggml's kernel copies the channels past n_dims in pairs: with an odd
+  # first dimension it read and wrote one element past each row (ASan)
+  p <- zl_params()
+  run <- function(d, n_dims) {
+    zl_graph(function(x) zl_rope(x$a, x$i, n_dims), p, inputs = list(a = d, i = zl_int(d[3])))
+  }
+  expect_error(run(c(5, 2, 3), 4), class = "zulm_shape_error")
+  expect_error(run(c(3, 1, 2), 2), class = "zulm_shape_error")
+  # an even width with a partial rotation still builds and copies the rest
+  g <- run(c(6, 1, 2), 4)
+  x <- array(seq_len(12), c(6, 1, 2))
+  out <- zl_forward(g, list(a = x, i = c(0L, 0L)))$output
+  expect_identical(out, x + 0)
+})
