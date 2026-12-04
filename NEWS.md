@@ -25,7 +25,8 @@
   parameter's name.
 
 * `zl_save()` and `zl_load()` write and read stores as GGUF files, with
-  metadata, at f32, f16 or bf16.
+  metadata, at f32, f16 or bf16. `zl_load()` checks that the file holds
+  every tensor's data before it reserves memory for them.
 
 * Every error inherits `zulm_error` and every warning `zulm_warning`; see
   `?"zulm-conditions"` for the classes. Allocations are checked against

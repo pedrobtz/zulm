@@ -1880,7 +1880,15 @@ refuses. Upstream's `ggml.c` static-asserts `GGML_VERSION_MAJOR`, so
 the generated `ggml-version.h` defines the major, minor and patch
 numbers. `TANH` (from `v1.1.1`) and `CONCAT` (from `v1.2.0`) have
 backward passes and join the pre-check (§6.2); `CONCAT` takes a
-gradient with dense rows only. P2, P7, P8 and P10 stay: ggml#1661,
+gradient with dense rows only. The full run's fuzz targets found two
+things on this pull request. `TRI` asserts square matrices, so
+`zl_causal_mask()` on non-square scores reached a ggml assertion; it
+now masks the leading square with `TRI` and joins the rest (all `-Inf`
+rows, or kept columns) with `CONCAT`. And `zl_load()` reserved a store
+for whatever a GGUF header claimed before reading the data, so a
+short file could make it allocate up to the memory cap; it now checks
+that every tensor's data lies inside the file first. Both are pinned in
+`test-fuzz-findings.R`. P2, P7, P8 and P10 stay: ggml#1661,
 #1662 and #1663 are open.
 
 **Status, re-plan (2026-12-04).** Upstream `v1.0.0` fixed `MEAN`
