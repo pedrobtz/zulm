@@ -13,6 +13,7 @@
  * never allocates (zlm_dup.cpp).
  */
 #include <math.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -75,13 +76,21 @@ static int has_backward(const struct ggml_tensor *t, const int *src_needs) {
     case GGML_OP_SET:
     case GGML_OP_CONT:
     case GGML_OP_RESHAPE:
-    case GGML_OP_VIEW:
     case GGML_OP_PERMUTE:
     case GGML_OP_TRANSPOSE:
     case GGML_OP_TRI:
     case GGML_OP_ROPE:
     case GGML_OP_CONCAT:
       return 1;
+    case GGML_OP_VIEW: {
+      /* the backward is ggml_acc(), which keeps the offset and strides in
+         int32 parameters and, from ggml 1.2.0, asserts an offset under
+         2^30 bytes */
+      size_t offset;
+      memcpy(&offset, t->op_params, sizeof offset);
+      return offset < ((size_t) 1 << 30) && t->nb[1] <= INT32_MAX && t->nb[2] <= INT32_MAX &&
+             t->nb[3] <= INT32_MAX;
+    }
     case GGML_OP_CROSS_ENTROPY_LOSS:
       /* ggml has no gradient for the labels */
       return !src_needs[1];
