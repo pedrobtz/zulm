@@ -3,11 +3,19 @@
 # ZULM_ACCEPTANCE=true): two runs of 1 000 AdamW steps take minutes.
 
 test_that("the §1.1 model trains, reproducibly at one and two threads", {
-  skip_if_not(identical(Sys.getenv("ZULM_ACCEPTANCE"), "true"), "acceptance runs on CI")
+  skip_if_not(
+    identical(Sys.getenv("ZULM_ACCEPTANCE"), "true"),
+    "acceptance runs on CI"
+  )
   one <- train_flow(1L)
   first <- mean(one$losses[1:100])
   last <- mean(one$losses[901:1000])
-  message(sprintf("mean loss: steps 1-100 %.4f, steps 901-1000 %.4f (%.0f%%)", first, last, 100 * last / first))
+  message(sprintf(
+    "mean loss: steps 1-100 %.4f, steps 901-1000 %.4f (%.0f%%)",
+    first,
+    last,
+    100 * last / first
+  ))
   expect_lt(last, 0.6 * first)
   two <- train_flow(2L)
   expect_identical(two$losses, one$losses)
@@ -19,7 +27,12 @@ test_that("the §1.1 model trains, reproducibly at one and two threads", {
   head <- zl_graph(
     function(x) velocity(one$m, x$z, x$kind, x$x, x$t),
     one$p,
-    inputs = list(z = c(64, 64, 16), kind = zl_int(64, 16), x = c(7, 64, 16), t = c(1, 64, 16))
+    inputs = list(
+      z = c(64, 64, 16),
+      kind = zl_int(64, 16),
+      x = c(7, 64, 16),
+      t = c(1, 64, 16)
+    )
   )
   x <- zl_rng_normal(c(7, 64, 16), "sample")
   n_steps <- 8L
@@ -33,7 +46,10 @@ test_that("the §1.1 model trains, reproducibly at one and two threads", {
 })
 
 test_that("200 steps of the §1.1 model are bit-identical at one, two and four threads", {
-  skip_if_not(identical(Sys.getenv("ZULM_ACCEPTANCE"), "true"), "acceptance runs on CI")
+  skip_if_not(
+    identical(Sys.getenv("ZULM_ACCEPTANCE"), "true"),
+    "acceptance runs on CI"
+  )
   for (clip in list(NULL, 1)) {
     one <- train_flow(1L, steps = 200L, clip_norm = clip)
     for (threads in c(2L, 4L)) {
@@ -41,5 +57,27 @@ test_that("200 steps of the §1.1 model are bit-identical at one, two and four t
       expect_identical(other$losses, one$losses)
       expect_identical(other$params, one$params)
     }
+  }
+})
+
+test_that("the §1.1 model resumed from zl_trainer_save() equals 200 steps without a break (§15 criterion 13)", {
+  skip_if_not(
+    identical(Sys.getenv("ZULM_ACCEPTANCE"), "true"),
+    "acceptance runs on CI"
+  )
+  batches <- lapply(1:200, synth_batch)
+  path <- withr::local_tempfile(fileext = ".gguf")
+  for (threads in 1:2) {
+    r <- flow_resume(zl_adamw(lr = 1e-3), 1L, threads, batches, path)
+    expect_identical(
+      r$resumed$losses,
+      r$whole$losses,
+      label = sprintf("losses at %d threads", threads)
+    )
+    expect_identical(
+      r$resumed$params,
+      r$whole$params,
+      label = sprintf("parameters at %d threads", threads)
+    )
   }
 })

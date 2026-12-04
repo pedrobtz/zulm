@@ -10,7 +10,10 @@ test_that("store arguments are checked", {
   expect_error(zl_param(p, "w", 2), class = "zulm_invalid_argument")
   expect_error(zl_param(p, strrep("x", 64), 2), class = "zulm_invalid_argument")
   expect_error(zl_param(p, "", 2), class = "zulm_invalid_argument")
-  expect_error(zl_param(p, "x", 2, init = "normal"), class = "zulm_invalid_argument")
+  expect_error(
+    zl_param(p, "x", 2, init = "normal"),
+    class = "zulm_invalid_argument"
+  )
   expect_error(zl_param(p, "x", 2, type = "f64"), class = "zulm_type_error")
   expect_error(zl_init_normal(sd = -1), class = "zulm_invalid_argument")
   expect_error(zl_init_uniform(a = NA), class = "zulm_invalid_argument")
@@ -30,12 +33,24 @@ test_that("dimensions are checked", {
 
 test_that("values are checked", {
   p <- make_store()
-  expect_error(zl_param_set(p, "w", matrix("a", 3, 2)), class = "zulm_type_error")
+  expect_error(
+    zl_param_set(p, "w", matrix("a", 3, 2)),
+    class = "zulm_type_error"
+  )
   expect_error(zl_param_set(p, "w", list(1)), class = "zulm_type_error")
-  expect_error(zl_param_set(p, "w", matrix(NA_real_, 3, 2)), class = "zulm_invalid_argument")
-  expect_error(zl_param_set(p, "w", matrix(NA_integer_, 3, 2)), class = "zulm_invalid_argument")
+  expect_error(
+    zl_param_set(p, "w", matrix(NA_real_, 3, 2)),
+    class = "zulm_invalid_argument"
+  )
+  expect_error(
+    zl_param_set(p, "w", matrix(NA_integer_, 3, 2)),
+    class = "zulm_invalid_argument"
+  )
   expect_error(zl_param_set(p, "w", 1:6), class = "zulm_shape_error")
-  expect_error(zl_param_set(p, "w", matrix(0, 2, 3)), class = "zulm_shape_error")
+  expect_error(
+    zl_param_set(p, "w", matrix(0, 2, 3)),
+    class = "zulm_shape_error"
+  )
   expect_error(zl_param_set(p, "b", 1:3), class = "zulm_shape_error")
   expect_error(zl_param_set(p, "b", numeric()), class = "zulm_shape_error")
   expect_identical(zl_param_get(p, "b"), c(1, 1))
@@ -62,7 +77,10 @@ test_that("a freed store is stale", {
 test_that("the memory cap is enforced with both byte counts", {
   withr::local_options(zulm.max_bytes = 1000)
   p <- zl_params()
-  err <- expect_error(zl_param(p, "big", c(100, 100)), class = "zulm_memory_error")
+  err <- expect_error(
+    zl_param(p, "big", c(100, 100)),
+    class = "zulm_memory_error"
+  )
   expect_gte(err$requested, 40000)
   expect_identical(err$allowed, 1000)
   expect_identical(zl_param_names(p), character())
@@ -101,7 +119,9 @@ test_that("a truncated or corrupted trainer-state file leaves the trainer as it 
   dir <- withr::local_tempdir()
   good <- file.path(dir, "good.gguf")
   saved <- two_param_trainer(zl_adamw(lr = 0.1))
-  for (k in 1:5) zl_step(saved$tr, two_param_data(k))
+  for (k in 1:5) {
+    zl_step(saved$tr, two_param_data(k))
+  }
   zl_trainer_save(saved$tr, good)
   bytes <- readBin(good, "raw", file.size(good))
   poke <- function(from, to) {
@@ -123,14 +143,28 @@ test_that("a truncated or corrupted trainer-state file leaves the trainer as it 
   )
   tried <- two_param_trainer(zl_adamw(lr = 0.1))
   never <- two_param_trainer(zl_adamw(lr = 0.1))
-  for (tr in list(tried, never)) zl_step(tr$tr, two_param_data(1))
+  for (tr in list(tried, never)) {
+    zl_step(tr$tr, two_param_data(1))
+  }
   for (case in names(bad)) {
     path <- file.path(dir, paste0(case, ".gguf"))
     writeBin(bad[[case]], path)
-    expect_error(zl_trainer_load(tried$tr, path), class = "zulm_file_error", label = case)
+    expect_error(
+      zl_trainer_load(tried$tr, path),
+      class = "zulm_file_error",
+      label = case
+    )
     d <- two_param_data(10)
     expect_identical(zl_step(tried$tr, d), zl_step(never$tr, d), label = case)
-    expect_identical(zl_param_get(tried$p, "w"), zl_param_get(never$p, "w"), label = case)
-    expect_identical(zl_param_get(tried$p, "b"), zl_param_get(never$p, "b"), label = case)
+    expect_identical(
+      zl_param_get(tried$p, "w"),
+      zl_param_get(never$p, "w"),
+      label = case
+    )
+    expect_identical(
+      zl_param_get(tried$p, "b"),
+      zl_param_get(never$p, "b"),
+      label = case
+    )
   }
 })

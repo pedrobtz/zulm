@@ -6,13 +6,62 @@
 synth_batch <- function(step, n = 64L, b = 16L) {
   withr::local_seed(1000L + step)
   # kinds follow a Markov chain; targets an AR(1) around a mean per kind
-  m <- matrix(c(
-    .85, .05, .05, .05,
-    .10, .80, .05, .05,
-    .05, .10, .80, .05,
-    .05, .05, .10, .80
-  ), 4, byrow = TRUE)
-  mu <- matrix(c(1, -1, 0.5, 0, 2, -0.5, 1, -1, 1, 0, -1, 0.5, 1, 0, 0.5, -1, 2, 0, 1, -1, 0, 1, -1, 1, 0, -1, 0.5, 2), 7, 4)
+  m <- matrix(
+    c(
+      .85,
+      .05,
+      .05,
+      .05,
+      .10,
+      .80,
+      .05,
+      .05,
+      .05,
+      .10,
+      .80,
+      .05,
+      .05,
+      .05,
+      .10,
+      .80
+    ),
+    4,
+    byrow = TRUE
+  )
+  mu <- matrix(
+    c(
+      1,
+      -1,
+      0.5,
+      0,
+      2,
+      -0.5,
+      1,
+      -1,
+      1,
+      0,
+      -1,
+      0.5,
+      1,
+      0,
+      0.5,
+      -1,
+      2,
+      0,
+      1,
+      -1,
+      0,
+      1,
+      -1,
+      1,
+      0,
+      -1,
+      0.5,
+      2
+    ),
+    7,
+    4
+  )
   kinds <- matrix(0L, n + 1L, b)
   y <- array(0, c(7, n + 1L, b))
   for (j in seq_len(b)) {
@@ -79,8 +128,16 @@ flow_trainer <- function(opt, accumulate = 1L, dim = 64L, n = 64L, b = 16L) {
     v <- velocity(m, z, x$kind, x_t, x$t)
     list(loss = ce + zl_mse(v, x$y - eps), latent = z)
   }
-  g <- zl_graph(build, fm$p,
-    inputs = list(feat = c(8, n, b), kind = zl_int(n, b), kind_prob = c(4, n, b), t = c(1, n, b), y = c(7, n, b)),
+  g <- zl_graph(
+    build,
+    fm$p,
+    inputs = list(
+      feat = c(8, n, b),
+      kind = zl_int(n, b),
+      kind_prob = c(4, n, b),
+      t = c(1, n, b),
+      y = c(7, n, b)
+    ),
     loss = "loss"
   )
   list(p = fm$p, m = m, g = g, tr = zl_trainer(g, opt, accumulate = accumulate))
@@ -96,7 +153,9 @@ flow_steps <- function(tr, batches, steps, threads) {
 }
 
 flow_params <- function(p) {
-  lapply(stats::setNames(nm = zl_param_names(p)), function(nm) zl_param_get(p, nm))
+  lapply(stats::setNames(nm = zl_param_names(p)), function(nm) {
+    zl_param_get(p, nm)
+  })
 }
 
 # Trains the §1.1 model for 200 steps without a break, and for 80 steps,
@@ -104,7 +163,14 @@ flow_params <- function(p) {
 # zl_trainer_load() and trained for 120 more (design §15 criterion 13).
 # The losses and final parameters of both, at `threads` threads; `size`
 # holds flow_trainer()'s dim, n and b.
-flow_resume <- function(opt, accumulate, threads, batches, path, size = list()) {
+flow_resume <- function(
+  opt,
+  accumulate,
+  threads,
+  batches,
+  path,
+  size = list()
+) {
   new <- function() do.call(flow_trainer, c(list(opt, accumulate), size))
   whole <- new()
   whole_losses <- flow_steps(whole$tr, batches, 1:200, threads)

@@ -37,13 +37,22 @@
 #' all.equal(zl_param_get(q, "w"), zl_param_get(p, "w"))
 #' attr(q, "metadata")$model
 #' unlink(path)
-zl_save <- function(p, path, type = c("f32", "f16", "bf16"), metadata = list()) {
+zl_save <- function(
+  p,
+  path,
+  type = c("f32", "f16", "bf16"),
+  metadata = list()
+) {
   zlm_check_params(p)
   zlm_check_string(path, "path")
   type <- zlm_match_type(type)
   metadata <- zlm_check_metadata(metadata)
   zlm_call(
-    "zlm_store_save", p$ptr, enc2utf8(path.expand(path)), type, metadata,
+    "zlm_store_save",
+    p$ptr,
+    enc2utf8(path.expand(path)),
+    type,
+    metadata,
     zlm_max_bytes()
   )
   invisible(path)
@@ -60,7 +69,13 @@ zl_load <- function(path, keep_types = FALSE) {
   if (!file.exists(full) || dir.exists(full)) {
     zlm_abort(sprintf("There is no file '%s'.", path), "zulm_file_error")
   }
-  res <- zlm_call("zlm_store_load", enc2utf8(full), zlm_max_bytes(), keep_types, FALSE)
+  res <- zlm_call(
+    "zlm_store_load",
+    enc2utf8(full),
+    zlm_max_bytes(),
+    keep_types,
+    FALSE
+  )
   zlm_new_params(res[[1L]], metadata = res[[2L]])
 }
 
@@ -73,18 +88,29 @@ zlm_check_metadata <- function(metadata) {
   }
   keys <- names(metadata)
   if (anyNA(keys) || any(!nzchar(keys)) || anyDuplicated(keys)) {
-    zlm_abort("`metadata` needs unique, non-empty names.", "zulm_invalid_argument")
+    zlm_abort(
+      "`metadata` needs unique, non-empty names.",
+      "zulm_invalid_argument"
+    )
   }
   if (any(startsWith(keys, "zulm."))) {
-    zlm_abort("Metadata keys starting with 'zulm.' are reserved.", "zulm_invalid_argument")
+    zlm_abort(
+      "Metadata keys starting with 'zulm.' are reserved.",
+      "zulm_invalid_argument"
+    )
   }
   for (k in keys) {
     v <- metadata[[k]]
     ok <- (is.character(v) || is.integer(v) || is.double(v) || is.logical(v)) &&
-      is.null(dim(v)) && length(v) >= 1L && !anyNA(v)
+      is.null(dim(v)) &&
+      length(v) >= 1L &&
+      !anyNA(v)
     if (!ok) {
       zlm_abort(
-        sprintf("Metadata '%s' must be a character, integer, double or logical vector without NA.", k),
+        sprintf(
+          "Metadata '%s' must be a character, integer, double or logical vector without NA.",
+          k
+        ),
         "zulm_invalid_argument"
       )
     }

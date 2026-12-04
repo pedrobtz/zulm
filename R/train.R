@@ -13,14 +13,27 @@
 #' @examples
 #' zl_adamw(lr = 3e-4, weight_decay = 0.01)
 #' zl_sgd(lr = 0.1)
-zl_adamw <- function(lr = 1e-3, beta1 = 0.9, beta2 = 0.999, eps = 1e-8, weight_decay = 0) {
+zl_adamw <- function(
+  lr = 1e-3,
+  beta1 = 0.9,
+  beta2 = 0.999,
+  eps = 1e-8,
+  weight_decay = 0
+) {
   zlm_check_lr(lr)
   zlm_check_unit(beta1, "beta1")
   zlm_check_unit(beta2, "beta2")
   zlm_check_number(eps, "eps", lower = 0)
   zlm_check_unit(weight_decay, "weight_decay")
   structure(
-    list(type = "adamw", lr = lr, beta1 = beta1, beta2 = beta2, eps = eps, weight_decay = weight_decay),
+    list(
+      type = "adamw",
+      lr = lr,
+      beta1 = beta1,
+      beta2 = beta2,
+      eps = eps,
+      weight_decay = weight_decay
+    ),
     class = "zl_optimizer"
   )
 }
@@ -31,7 +44,14 @@ zl_sgd <- function(lr = 1e-2, weight_decay = 0) {
   zlm_check_lr(lr)
   zlm_check_unit(weight_decay, "weight_decay")
   structure(
-    list(type = "sgd", lr = lr, beta1 = 0, beta2 = 0, eps = 0, weight_decay = weight_decay),
+    list(
+      type = "sgd",
+      lr = lr,
+      beta1 = 0,
+      beta2 = 0,
+      eps = 0,
+      weight_decay = weight_decay
+    ),
     class = "zl_optimizer"
   )
 }
@@ -41,10 +61,18 @@ print.zl_optimizer <- function(x, ...) {
   if (x$type == "adamw") {
     cat(sprintf(
       "<zl_optimizer> AdamW, lr %s, betas %s and %s, eps %s, weight decay %s\n",
-      format(x$lr), format(x$beta1), format(x$beta2), format(x$eps), format(x$weight_decay)
+      format(x$lr),
+      format(x$beta1),
+      format(x$beta2),
+      format(x$eps),
+      format(x$weight_decay)
     ))
   } else {
-    cat(sprintf("<zl_optimizer> SGD, lr %s, weight decay %s\n", format(x$lr), format(x$weight_decay)))
+    cat(sprintf(
+      "<zl_optimizer> SGD, lr %s, weight decay %s\n",
+      format(x$lr),
+      format(x$weight_decay)
+    ))
   }
   invisible(x)
 }
@@ -60,7 +88,10 @@ zlm_check_lr <- function(lr) {
 zlm_check_unit <- function(x, what) {
   zlm_check_number(x, what, lower = 0)
   if (x > 1) {
-    zlm_abort(sprintf("`%s` must lie in [0, 1].", what), "zulm_invalid_argument")
+    zlm_abort(
+      sprintf("`%s` must lie in [0, 1].", what),
+      "zulm_invalid_argument"
+    )
   }
   invisible(x)
 }
@@ -123,17 +154,35 @@ zl_trainer <- function(g, opt, accumulate = 1L, clip_norm = NULL) {
   zlm_check_graph(g)
   zlm_maybe_gc()
   if (is.null(g$loss)) {
-    zlm_abort("The graph has no `loss`; give zl_graph() one to train.", "zulm_invalid_argument")
+    zlm_abort(
+      "The graph has no `loss`; give zl_graph() one to train.",
+      "zulm_invalid_argument"
+    )
   }
   if (zlm_call("zlm_graph_info", g$ptr)[[5L]] > 0L) {
-    zlm_abort("A graph that writes state tensors is for inference; it cannot be trained.", "zulm_invalid_argument")
+    zlm_abort(
+      "A graph that writes state tensors is for inference; it cannot be trained.",
+      "zulm_invalid_argument"
+    )
   }
   if (!inherits(opt, "zl_optimizer")) {
-    zlm_abort("`opt` must come from zl_adamw() or zl_sgd().", "zulm_invalid_argument")
+    zlm_abort(
+      "`opt` must come from zl_adamw() or zl_sgd().",
+      "zulm_invalid_argument"
+    )
   }
-  if (!is.numeric(accumulate) || length(accumulate) != 1L || is.na(accumulate) ||
-    accumulate < 1 || accumulate != floor(accumulate) || accumulate > 1e6) {
-    zlm_abort("`accumulate` must be a whole number from 1.", "zulm_invalid_argument")
+  if (
+    !is.numeric(accumulate) ||
+      length(accumulate) != 1L ||
+      is.na(accumulate) ||
+      accumulate < 1 ||
+      accumulate != floor(accumulate) ||
+      accumulate > 1e6
+  ) {
+    zlm_abort(
+      "`accumulate` must be a whole number from 1.",
+      "zulm_invalid_argument"
+    )
   }
   clip <- 0
   if (!is.null(clip_norm)) {
@@ -149,21 +198,39 @@ zl_trainer <- function(g, opt, accumulate = 1L, clip_norm = NULL) {
     }
     clip <- clip_norm
   }
-  loss <- zlm_call("zlm_graph_output", g$ptr, match(g$loss, g$outputs$names) - 1L)
+  loss <- zlm_call(
+    "zlm_graph_output",
+    g$ptr,
+    match(g$loss, g$outputs$names) - 1L
+  )
   ptr <- zlm_call(
-    "zlm_trainer_new", g$ptr, loss, opt$type,
+    "zlm_trainer_new",
+    g$ptr,
+    loss,
+    opt$type,
     as.double(c(opt$lr, opt$beta1, opt$beta2, opt$eps, opt$weight_decay)),
-    as.integer(accumulate), as.double(clip), zlm_threads()
+    as.integer(accumulate),
+    as.double(clip),
+    zlm_threads()
   )
   structure(
-    list(ptr = ptr, graph = g, opt = opt, accumulate = as.integer(accumulate), clip_norm = clip_norm),
+    list(
+      ptr = ptr,
+      graph = g,
+      opt = opt,
+      accumulate = as.integer(accumulate),
+      clip_norm = clip_norm
+    ),
     class = "zl_trainer"
   )
 }
 
 zlm_check_trainer <- function(tr) {
   if (!inherits(tr, "zl_trainer")) {
-    zlm_abort("`tr` must be a trainer from zl_trainer().", "zulm_invalid_argument")
+    zlm_abort(
+      "`tr` must be a trainer from zl_trainer().",
+      "zulm_invalid_argument"
+    )
   }
   zlm_check_graph(tr$graph)
   invisible(tr)
@@ -200,7 +267,11 @@ zl_grad <- function(tr, name) {
   zlm_check_string(name, "name")
   g <- tr$graph
   info <- zlm_param_info(g$store, name)
-  loss <- zlm_call("zlm_graph_output", g$ptr, match(g$loss, g$outputs$names) - 1L)
+  loss <- zlm_call(
+    "zlm_graph_output",
+    g$ptr,
+    match(g$loss, g$outputs$names) - 1L
+  )
   res <- zlm_call("zlm_grad", g$ptr, loss, enc2utf8(name), zlm_threads())
   out <- res[[2L]]
   if (length(info$dim) > 1L) {
@@ -269,7 +340,12 @@ zl_trainer_save <- function(tr, path) {
   zlm_check_trainer(tr)
   zlm_check_string(path, "path")
   zlm_check_opt_state()
-  zlm_call("zlm_trainer_save", tr$ptr, enc2utf8(path.expand(path)), zlm_max_bytes())
+  zlm_call(
+    "zlm_trainer_save",
+    tr$ptr,
+    enc2utf8(path.expand(path)),
+    zlm_max_bytes()
+  )
   invisible(path)
 }
 
@@ -283,30 +359,59 @@ zl_trainer_load <- function(tr, path) {
   if (!file.exists(full) || dir.exists(full)) {
     zlm_abort(sprintf("There is no file '%s'.", path), "zulm_file_error")
   }
-  res <- zlm_call("zlm_store_load", enc2utf8(full), zlm_max_bytes(), FALSE, TRUE)
+  res <- zlm_call(
+    "zlm_store_load",
+    enc2utf8(full),
+    zlm_max_bytes(),
+    FALSE,
+    TRUE
+  )
   meta <- res[[2L]]
   if (!identical(meta[["zulm.opt.version"]], 1L)) {
-    zlm_abort(sprintf("'%s' is not a trainer-state file from zl_trainer_save().", path), "zulm_file_error")
+    zlm_abort(
+      sprintf("'%s' is not a trainer-state file from zl_trainer_save().", path),
+      "zulm_file_error"
+    )
   }
   type <- meta[["zulm.opt.type"]]
   accumulate <- meta[["zulm.opt.accumulate"]]
   steps <- meta[["zulm.opt.steps"]]
   iter <- meta[["zulm.opt.iter"]]
-  ok <- is.character(type) && length(type) == 1L && type %in% c("adamw", "sgd") &&
-    is.integer(accumulate) && length(accumulate) == 1L && accumulate >= 1L &&
-    is.double(steps) && length(steps) == 1L && is.double(iter) && length(iter) == 1L
+  ok <- is.character(type) &&
+    length(type) == 1L &&
+    type %in% c("adamw", "sgd") &&
+    is.integer(accumulate) &&
+    length(accumulate) == 1L &&
+    accumulate >= 1L &&
+    is.double(steps) &&
+    length(steps) == 1L &&
+    is.double(iter) &&
+    length(iter) == 1L
   if (!ok) {
-    zlm_abort(sprintf("'%s' has invalid optimiser settings.", path), "zulm_file_error")
+    zlm_abort(
+      sprintf("'%s' has invalid optimiser settings.", path),
+      "zulm_file_error"
+    )
   }
   if (type != tr$opt$type) {
     zlm_abort(
-      sprintf("'%s' holds %s state; the trainer uses %s.", path, zlm_opt_label(type), zlm_opt_label(tr$opt$type)),
+      sprintf(
+        "'%s' holds %s state; the trainer uses %s.",
+        path,
+        zlm_opt_label(type),
+        zlm_opt_label(tr$opt$type)
+      ),
       "zulm_invalid_argument"
     )
   }
   if (accumulate != tr$accumulate) {
     zlm_abort(
-      sprintf("'%s' was saved with `accumulate = %d`; the trainer has %d.", path, accumulate, tr$accumulate),
+      sprintf(
+        "'%s' was saved with `accumulate = %d`; the trainer has %d.",
+        path,
+        accumulate,
+        tr$accumulate
+      ),
       "zulm_invalid_argument"
     )
   }
@@ -340,11 +445,20 @@ zlm_check_opt_state <- function() {
 
 #' @export
 print.zl_trainer <- function(x, ...) {
-  evals <- tryCatch(zlm_call("zlm_trainer_evals", x$ptr), zulm_error = function(e) NA)
+  evals <- tryCatch(
+    zlm_call("zlm_trainer_evals", x$ptr),
+    zulm_error = function(e) NA
+  )
   cat(sprintf(
     "<zl_trainer> %s; loss '%s'; accumulate %d%s; %s batches so far\n",
-    if (x$opt$type == "adamw") "AdamW" else "SGD", x$graph$loss, x$accumulate,
-    if (is.null(x$clip_norm)) "" else sprintf("; clip_norm %s", format(x$clip_norm)),
+    if (x$opt$type == "adamw") "AdamW" else "SGD",
+    x$graph$loss,
+    x$accumulate,
+    if (is.null(x$clip_norm)) {
+      ""
+    } else {
+      sprintf("; clip_norm %s", format(x$clip_norm))
+    },
     format(evals)
   ))
   invisible(x)
