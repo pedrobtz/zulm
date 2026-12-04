@@ -1896,7 +1896,10 @@ multiple of 4, which leaves every product unchanged (`test-flash.R`).
 under 2^30 bytes and keeps strides in `int32`, so the pre-check refuses
 a view of a tensor past 1 GiB on a gradient path rather than let ggml
 assert. No test reaches that refusal, because it needs a parameter over
-1 GiB. P2, P7, P8 and P10 stay: ggml#1661,
+1 GiB. A fourth, under AddressSanitizer: the `ROPE` kernel copies the
+channels past `n_dims` in pairs, so it read and wrote one element past
+a row whose first dimension is odd. The code is the same at `v0.26.0`.
+`zl_rope()` now refuses an odd head width with `zulm_shape_error`. P2, P7, P8 and P10 stay: ggml#1661,
 #1662 and #1663 are open.
 
 **Status, re-plan (2026-12-04).** Upstream `v1.0.0` fixed `MEAN`

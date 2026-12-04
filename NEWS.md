@@ -71,7 +71,8 @@
 
 * A NaN reaching `zl_softmax()` no longer stops R, a transposed column
   enters arithmetic and other kernels correctly, and graphs reserve
-  memory as they grow rather than for the largest graph.
+  memory as they grow rather than for the largest graph. `zl_rope()`
+  refuses an odd head width, which 'ggml''s kernel would copy past.
 
 * Random numbers come from 'zurand': `zl_seed()` sets the session key,
   `zl_rng_uniform()` and `zl_rng_normal()` draw in R, and
