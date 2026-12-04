@@ -1,6 +1,7 @@
 # zulm: roadmap
 
-Status: draft 2026-10-14. Implements [design.md](design.md).
+Status: draft 2026-10-14; re-planned 2026-12-04. Implements
+[design.md](design.md).
 Target: v0.1.0, the first CRAN release.
 Tracking: [v0.1.0 (#1)](https://github.com/pedrobtz/zulm/issues/1), with one
 sub-issue per stage; [CRAN-submission (#17)](https://github.com/pedrobtz/zulm/issues/17).
@@ -8,32 +9,51 @@ sub-issue per stage; [CRAN-submission (#17)](https://github.com/pedrobtz/zulm/is
 v0.1.0 carries everything zuflow 0.1.0 and zutsfm 0.1.0 need (design D27):
 the training substrate, the forward-only operations and weight formats of
 pretrained inference, state tensors, and Arrow batches. Only the `zuexact`
-lookup, the FFT and sorting wait for 0.2.
+lookup, the FFT and sorting wait for 0.2. The re-plan of 2026-12-04
+adds exact training resumption (D42).
 
 Where the package is on 2026-10-14: a `usethis` skeleton with placeholder
 `DESCRIPTION` fields, one empty C file, one placeholder test, an
 `R-CMD-check` workflow that already calls `pedrobtz/r-actions`, coverage
 and pkgdown workflows, and the design. Nothing of the design is built.
 
+**Re-plan, 2026-12-04.** Stages 0 to 14 are merged, but the submission
+waits for `zurand`, which is not on CRAN yet. So 0.1.0 grows instead of
+waiting. Upstream ggml has released `v1.2.0` since the `v0.26.0` pin.
+That release fixes three of the vendored patches and adds backward
+passes for `TANH` and `CONCAT`. Stage 15 moves to it (design D43).
+Stage 16 adds exact training resumption (D42), which was listed under
+Later. The roadmap then closes as the current process asks: an
+`Assurance` stage (there is no `.agents/assurance.md` yet), `Full CI`,
+readiness again, and a `Review` stage. Stage 14's unfinished items
+move to Stages 19 and 20. Stages 0 to 14 predate CI tiers, so their
+CI column shows `—`.
+
 ## Stages
 
-| Stage | Title | Issue | Pull request | Done |
-| --- | --- | --- | --- | --- |
-| 0 | [Package identity](#stage-0--package-identity) | [#2](https://github.com/pedrobtz/zulm/issues/2) | [#19](https://github.com/pedrobtz/zulm/pull/19) | 2026-10-14 |
-| 1 | [Vendored ggml and the CPU-dispatch go/no-go](#stage-1--vendored-ggml-and-the-cpu-dispatch-gono-go) | [#3](https://github.com/pedrobtz/zulm/issues/3) | [#21](https://github.com/pedrobtz/zulm/pull/21) | 2026-10-14 |
-| 2 | [Tensors, types, store and GGUF](#stage-2--tensors-types-store-and-gguf) | [#4](https://github.com/pedrobtz/zulm/issues/4) | [#22](https://github.com/pedrobtz/zulm/pull/22) | 2026-10-14 |
-| 3 | [Graphs, operations, forward and validation](#stage-3--graphs-operations-forward-and-validation) | [#5](https://github.com/pedrobtz/zulm/issues/5) | [#24](https://github.com/pedrobtz/zulm/pull/24) | 2026-10-14 |
-| 4 | [Autograd, trainer and optimisers](#stage-4--autograd-trainer-and-optimisers) | [#6](https://github.com/pedrobtz/zulm/issues/6) | [#25](https://github.com/pedrobtz/zulm/pull/25) | 2026-10-14 |
-| 5 | [zurand in graphs and per-row loss sums](#stage-5--zurand-in-graphs-and-per-row-loss-sums) | [#7](https://github.com/pedrobtz/zulm/issues/7) | [#26](https://github.com/pedrobtz/zulm/pull/26) | 2026-10-14 |
-| 6 | [Modules, the driving model and PyTorch fixtures](#stage-6--modules-the-driving-model-and-pytorch-fixtures) | [#8](https://github.com/pedrobtz/zulm/issues/8) | [#27](https://github.com/pedrobtz/zulm/pull/27) | 2026-10-14 |
-| 7 | [Thread pool, interrupts, fork and determinism](#stage-7--thread-pool-interrupts-fork-and-determinism) | [#9](https://github.com/pedrobtz/zulm/issues/9) | [#28](https://github.com/pedrobtz/zulm/pull/28) | 2026-10-14 |
-| 8 | [safetensors and weight types](#stage-8--safetensors-and-weight-types) | [#10](https://github.com/pedrobtz/zulm/issues/10) | [#29](https://github.com/pedrobtz/zulm/pull/29) | 2026-10-14 |
-| 9 | [State tensors and the graph cache](#stage-9--state-tensors-and-the-graph-cache) | [#11](https://github.com/pedrobtz/zulm/issues/11) | [#30](https://github.com/pedrobtz/zulm/pull/30) | 2026-10-14 |
-| 10 | [Flash attention](#stage-10--flash-attention) | [#12](https://github.com/pedrobtz/zulm/issues/12) | [#31](https://github.com/pedrobtz/zulm/pull/31) | 2026-10-14 |
-| 11 | [Arrow batches](#stage-11--arrow-batches) | [#13](https://github.com/pedrobtz/zulm/issues/13) | [#32](https://github.com/pedrobtz/zulm/pull/32) | 2026-10-15 |
-| 12 | [The C table and the zutsfm proof](#stage-12--the-c-table-and-the-zutsfm-proof) | [#14](https://github.com/pedrobtz/zulm/issues/14) | [#33](https://github.com/pedrobtz/zulm/pull/33), [#34](https://github.com/pedrobtz/zulm/pull/34) | 2026-10-15 |
-| 13 | [Fuzzing, benchmarks and documentation](#stage-13--fuzzing-benchmarks-and-documentation) | [#15](https://github.com/pedrobtz/zulm/issues/15) | [#34](https://github.com/pedrobtz/zulm/pull/34) | 2026-10-15 |
-| 14 | [v0.1.0 readiness](#stage-14--v010-readiness) | [#16](https://github.com/pedrobtz/zulm/issues/16) | | |
+| Stage | Title | CI | Issue | Pull request | Done |
+| --- | --- | --- | --- | --- | --- |
+| 0 | [Package identity](#stage-0--package-identity) | — | [#2](https://github.com/pedrobtz/zulm/issues/2) | [#19](https://github.com/pedrobtz/zulm/pull/19) | 2026-10-14 |
+| 1 | [Vendored ggml and the CPU-dispatch go/no-go](#stage-1--vendored-ggml-and-the-cpu-dispatch-gono-go) | — | [#3](https://github.com/pedrobtz/zulm/issues/3) | [#21](https://github.com/pedrobtz/zulm/pull/21) | 2026-10-14 |
+| 2 | [Tensors, types, store and GGUF](#stage-2--tensors-types-store-and-gguf) | — | [#4](https://github.com/pedrobtz/zulm/issues/4) | [#22](https://github.com/pedrobtz/zulm/pull/22) | 2026-10-14 |
+| 3 | [Graphs, operations, forward and validation](#stage-3--graphs-operations-forward-and-validation) | — | [#5](https://github.com/pedrobtz/zulm/issues/5) | [#24](https://github.com/pedrobtz/zulm/pull/24) | 2026-10-14 |
+| 4 | [Autograd, trainer and optimisers](#stage-4--autograd-trainer-and-optimisers) | — | [#6](https://github.com/pedrobtz/zulm/issues/6) | [#25](https://github.com/pedrobtz/zulm/pull/25) | 2026-10-14 |
+| 5 | [zurand in graphs and per-row loss sums](#stage-5--zurand-in-graphs-and-per-row-loss-sums) | — | [#7](https://github.com/pedrobtz/zulm/issues/7) | [#26](https://github.com/pedrobtz/zulm/pull/26) | 2026-10-14 |
+| 6 | [Modules, the driving model and PyTorch fixtures](#stage-6--modules-the-driving-model-and-pytorch-fixtures) | — | [#8](https://github.com/pedrobtz/zulm/issues/8) | [#27](https://github.com/pedrobtz/zulm/pull/27) | 2026-10-14 |
+| 7 | [Thread pool, interrupts, fork and determinism](#stage-7--thread-pool-interrupts-fork-and-determinism) | — | [#9](https://github.com/pedrobtz/zulm/issues/9) | [#28](https://github.com/pedrobtz/zulm/pull/28) | 2026-10-14 |
+| 8 | [safetensors and weight types](#stage-8--safetensors-and-weight-types) | — | [#10](https://github.com/pedrobtz/zulm/issues/10) | [#29](https://github.com/pedrobtz/zulm/pull/29) | 2026-10-14 |
+| 9 | [State tensors and the graph cache](#stage-9--state-tensors-and-the-graph-cache) | — | [#11](https://github.com/pedrobtz/zulm/issues/11) | [#30](https://github.com/pedrobtz/zulm/pull/30) | 2026-10-14 |
+| 10 | [Flash attention](#stage-10--flash-attention) | — | [#12](https://github.com/pedrobtz/zulm/issues/12) | [#31](https://github.com/pedrobtz/zulm/pull/31) | 2026-10-14 |
+| 11 | [Arrow batches](#stage-11--arrow-batches) | — | [#13](https://github.com/pedrobtz/zulm/issues/13) | [#32](https://github.com/pedrobtz/zulm/pull/32) | 2026-10-15 |
+| 12 | [The C table and the zutsfm proof](#stage-12--the-c-table-and-the-zutsfm-proof) | — | [#14](https://github.com/pedrobtz/zulm/issues/14) | [#33](https://github.com/pedrobtz/zulm/pull/33), [#34](https://github.com/pedrobtz/zulm/pull/34) | 2026-10-15 |
+| 13 | [Fuzzing, benchmarks and documentation](#stage-13--fuzzing-benchmarks-and-documentation) | — | [#15](https://github.com/pedrobtz/zulm/issues/15) | [#34](https://github.com/pedrobtz/zulm/pull/34) | 2026-10-15 |
+| 14 | [v0.1.0 readiness](#stage-14--v010-readiness) | — | [#16](https://github.com/pedrobtz/zulm/issues/16) | [#36](https://github.com/pedrobtz/zulm/pull/36) | 2026-10-16 |
+| 15 | [ggml v1.2.0](#stage-15--ggml-v120) | full | [#44](https://github.com/pedrobtz/zulm/issues/44) | | |
+| 16 | [Optimiser state and exact resumption](#stage-16--optimiser-state-and-exact-resumption) | full | [#45](https://github.com/pedrobtz/zulm/issues/45) | | |
+| 17 | [Assurance](#stage-17--assurance) | quick | [#46](https://github.com/pedrobtz/zulm/issues/46) | | |
+| 18 | [Full CI](#stage-18--full-ci) | full | [#47](https://github.com/pedrobtz/zulm/issues/47) | | |
+| 19 | [v0.1.0 readiness, again](#stage-19--v010-readiness-again) | full | [#48](https://github.com/pedrobtz/zulm/issues/48) | | |
+| 20 | [Review](#stage-20--review) | full | [#49](https://github.com/pedrobtz/zulm/issues/49) | | |
 
 Stages 1 to 7 are the training substrate, in dependency order with the
 riskiest first: Stage 1 is a go/no-go that can change the design before
@@ -725,15 +745,276 @@ the "pretrained block".
 
 **Design.** §15.
 
+**Deviation (2026-12-04).** Merged in
+[#36](https://github.com/pedrobtz/zulm/pull/36) with the version set,
+`cran-comments.md` and the spelling wordlist written, and the
+patches' upstream issues linked. Three items could not hold yet:
+`Remotes:` stays because `zurand` is not on CRAN, the final full run
+waits for the release commit, and `pkg-cran-review` waits for the code
+that is submitted. The re-plan moves them to Stages 19 and 20.
+
+## Stage 15 — ggml v1.2.0
+
+**Issue.** [#44](https://github.com/pedrobtz/zulm/issues/44), sub-issue of
+[v0.1.0](https://github.com/pedrobtz/zulm/issues/1).
+
+**CI.** `full — vendored library updated`: sanitizers, valgrind, rchk
+and every variant on every platform leg see the new upstream code, and
+Stage 16 patches the same tree.
+
+**Goal.** zulm bundles ggml `v1.2.0` with four patches (P2, P7, P8,
+P10), and `tanh` and `concat` are trainable.
+
+**Work.**
+- Retarget the draft [#43](https://github.com/pedrobtz/zulm/pull/43)
+  (`v1.0.0`) to `v1.2.0`, keeping its work: `patch -N` in
+  `tools/vendor-ggml`, P10 rebased, `zl_causal_mask()` through `TRI`,
+  `ADD1` and `DIAG_MASK` out of the backward tables.
+- Drop P9 and P11 as well as P1. Upstream reads both GGUF types into an
+  `int32_t` (design §9.3, re-plan status).
+- `GGML_UNARY_OP_TANH` into `unary_has_backward()` and `GGML_OP_CONCAT`
+  into the backward pre-check (`src/zlm_train.c`), with the
+  validation `concat` needs on a gradient path.
+- `tools/gen-build` re-run; `tools/patches/README.md`, design §9 and
+  every `v0.26.0` reference in the design, `README.md`, `NEWS.md` and
+  `CLAUDE.md` updated; `zulm_info()` reports the new tag.
+- `tools/bench-variants.R` and the §12 benchmarks re-run on the
+  release build. A target that moves by more than 10% is recorded in
+  design §12.
+
+**Tests.**
+- Patch set: `zulm_info()$ggml_patches` is exactly P2, P7, P8 and P10,
+  and `src/ggml/VERSION` names `v1.2.0`, in `test-vendor.R`.
+- Malformed GGUF files: the P9 and P11 fuzz findings are still refused
+  with their condition class, and UBSan in the full run reports nothing
+  on upstream's code, in `test-fuzz-findings.R`.
+- `tanh` gradient: central finite differences, in `test-grad.R`.
+- `concat` gradient, along each of the four dimensions and with
+  operands of unequal length: central finite differences, in
+  `test-grad.R`.
+- Causal mask: forward against the base-R lower triangle, and its
+  gradient against finite differences, in `test-ops.R` and
+  `test-grad.R`.
+- Everything already pinned stays bit for bit: the PyTorch fixtures
+  (`test-fixtures.R`), the thread-count invariance tests
+  (`test-threads.R`) and the zutsfm parity fixture (`test-c-table.R`).
+  If a kernel change moves a fixture, the change is recorded with the
+  new tolerance, not hidden.
+
+**Exit criteria.**
+- `tools/vendor-ggml --verify` and `tools/verify-ggml` pass, and the
+  `vendor` and `build-flags` workflows are green.
+- Every **Tests.** line holds, and the new gradient tests were seen to
+  fail before their rule was added.
+- A full-profile run (`full-ci`) is green on the pull request.
+
+**Design.** §9, §9.3, §5.3, D43.
+
+## Stage 16 — Optimiser state and exact resumption
+
+**Issue.** [#45](https://github.com/pedrobtz/zulm/issues/45), sub-issue of
+[v0.1.0](https://github.com/pedrobtz/zulm/issues/1).
+
+**CI.** `full — a new vendored patch and a new file written and read
+by C`: ASan, valgrind, the fuzz targets with the new file, and a
+dispatched step-20 gctorture run.
+
+**Goal.** A trainer can be saved and restored, and training resumed
+this way equals uninterrupted training bit for bit.
+
+**Work.**
+- Patch P12 (`tools/patches/p12-opt-state-accessors.patch`):
+  `ggml_opt_grad_m()`, `ggml_opt_grad_v()`, `ggml_opt_iter()` and
+  `ggml_opt_set_iter()`. Open the upstream issue (P12 is a feature, as
+  P7 is) and link it from the patch header and the README.
+- `zl_trainer_save(tr, path)` and `zl_trainer_load(tr, path)`, as
+  design §6.6 describes, through the GGUF writer and reader that
+  `zl_save()` and `zl_load()` use. Both are refused without P12.
+- Each refusal with its class: names, shapes, optimiser type or
+  `accumulate` that differ from the trainer's; a save in the middle of
+  an accumulation period; a trainer from another variant
+  (`zulm_stale_error`).
+- The trainer-state file joins the file fuzz target's seeds
+  (`tools/fuzz/seeds`).
+- `zl_reset()` documented beside the new functions. The
+  "fresh optimiser state" caveat leaves `zl_save()`'s page.
+- `NEWS.md` entry and a section in the training vignette.
+
+**Tests.**
+- Exact resumption (§15 criterion 13): the §1.1 model for 200 steps
+  against 80 steps, then save, load into a new trainer and 120 more
+  steps. Parameters and every loss are `identical()`, at one thread and
+  at two, under AdamW and under SGD, with `accumulate = 1` and `4`. In
+  `test-train.R`; the full-size run is in `test-acceptance.R`.
+- Against `zl_save()` alone: resuming from a store without the state
+  gives different parameters after one step, so the test above can
+  fail. In `test-train.R`.
+- Round trip: save, load and save again give identical bytes. In
+  `test-persist.R`.
+- Each refusal above, by condition class. In `test-train.R`.
+- A truncated or corrupted file is refused with a class and leaves the
+  trainer as it was: its next step equals that of a trainer that never
+  tried the load. In `test-hostile.R`.
+- Moments read through P12 match an R AdamW oracle for three steps on
+  a two-parameter model, in `test-train.R`.
+
+**Exit criteria.**
+- Every **Tests.** line holds and was seen to fail.
+- The fuzz targets run clean with the new seeds, and the smoke set is
+  regenerated (`Rscript tools/smoke-tests.R`) for the new C entry
+  points.
+- A full-profile run is green on the pull request, and so is a
+  dispatched step-20 gctorture run on its last commit.
+
+**Design.** §6.6, §9.3 (P12), §15 criterion 13, D42.
+
+## Stage 17 — Assurance
+
+**Issue.** [#46](https://github.com/pedrobtz/zulm/issues/46), sub-issue of
+[v0.1.0](https://github.com/pedrobtz/zulm/issues/1).
+
+**CI.** `quick`.
+
+**Goal.** `.agents/assurance.md` exists and is filled. Every check the
+shared assurance rules require for zulm's kinds is wired. Every gap is
+an issue.
+
+**Work.**
+- Write `.agents/assurance.md` with the `pkg-assurance` skill, from the
+  template. List zulm's boundaries (GGUF, safetensors, Arrow, the C
+  table), its long-lived objects (stores, graphs, trainers, state
+  tensors, the graph cache, variants) and its limits. Each row names
+  the test that is its oracle.
+- Call `assurance.yml` with `ungated-jobs: fail`, and gate
+  `acceptance`, `build-flags`, `interop` and `portability` through
+  `changes.yml` ([#38](https://github.com/pedrobtz/zulm/issues/38)).
+- Wire the checks the kinds require that are not running yet
+  (`alloc-failure`; `mutation` on the C core; `fuzz` with a
+  `reach-floor`), and read their first results.
+- File a `gap` issue for each row with no oracle, each mutation
+  survivor that shows a missing check, and each fuzz-reach or native
+  coverage gap.
+
+**Tests.**
+- Each row of `.agents/assurance.md` names an existing test file and
+  test, checked by `assurance.yml`.
+
+**Exit criteria.**
+- `assurance.yml` green with `ungated-jobs: fail`; #38 closed.
+- Every `gap #<n>` is closed, or moved under "After 0.1.0" with a
+  reason.
+
+**Design.** §11.
+
+## Stage 18 — Full CI
+
+**Issue.** [#47](https://github.com/pedrobtz/zulm/issues/47), sub-issue of
+[v0.1.0](https://github.com/pedrobtz/zulm/issues/1).
+
+**CI.** `full — closing stage`.
+
+**Goal.** The full r-actions profile is green on the code that will be
+submitted.
+
+**Work.**
+- Run the full profile (`full-ci`) and fix what it finds: valgrind,
+  ASan and UBSan, every platform leg, `nosuggests`, `nold`,
+  cran-special, rchk, the analyzers, an hour of fuzzing per target, and
+  coverage.
+- Dispatch gctorture at step 20 on the branch and fix what it finds,
+  together with any open `gctorture` issue.
+- The repository is private now, so Actions minutes count. Run the full
+  profile once, fix everything, and run it again, rather than once per
+  fix.
+
+**Tests.**
+- Each finding gets a regression test in the file of the code it
+  fixes, seen to fail before the fix.
+
+**Exit criteria.**
+- A full-profile run is green on the pull request, and a dispatched one
+  is green on the merge commit.
+- A dispatched step-20 gctorture run is green on the pull request's
+  last commit.
+
+**Design.** §11, §13.
+
+## Stage 19 — v0.1.0 readiness, again
+
+**Issue.** [#48](https://github.com/pedrobtz/zulm/issues/48), sub-issue of
+[v0.1.0](https://github.com/pedrobtz/zulm/issues/1).
+
+**CI.** `full — closing stage`.
+
+**Goal.** Everything for the submission is in place except the review.
+
+**Work.**
+- `Remotes:` removed, which needs `zurand` on CRAN.
+- `NEWS.md` under `# zulm 0.1.0` covers Stages 15 and 16: the bundled
+  `v1.2.0`, trainable `tanh` and `concat`, and the trainer state
+  functions. `Version: 0.1.0` stays.
+- `cran-comments.md` updated: the r-actions legs as test environments.
+- `urlchecker::url_check()` and `spelling::spell_check_package()`
+  clean.
+- Every design §15 criterion, 13 included, referenced from a test or a
+  CI job.
+
+**Tests.**
+- None new; the criteria map to existing tests.
+
+**Exit criteria.**
+- All of the above hold, and a full-profile run is green on the merge
+  commit.
+
+**Design.** §15.
+
+## Stage 20 — Review
+
+**Issue.** [#49](https://github.com/pedrobtz/zulm/issues/49), sub-issue of
+[v0.1.0](https://github.com/pedrobtz/zulm/issues/1).
+
+**CI.** `full — closing stage`.
+
+**Goal.** The release candidate has been reviewed twice, and only the
+submission is left.
+
+**Work.**
+1. **Critical review**: the `pkg-critical-review` skill (code, tests
+   and style). Its blocking and required findings become sub-issues of
+   this stage's issue, fixed together in one pull request.
+2. **CRAN review**: the `pkg-cran-review` skill, after those fixes,
+   every FAIL and WARN resolved.
+
+**Tests.**
+- Each fixed finding has a regression test, seen to fail.
+
+**Exit criteria.**
+- Every blocking and required review issue closed, the
+  `pkg-cran-review` table clean, and `NEWS.md` reflecting any
+  user-visible fix.
+- A full-profile run is green on the default branch. Its head becomes
+  the release commit.
+- No pull request closes this issue: the review skills close it when
+  both reviews are done.
+
+**Design.** §15.
+
 ## After 0.1.0
 
 - **0.2:** the `zuexact` lookup for exactly summed losses (design §7.1);
   forward-only FFT through `zufft` and differentiable DFT spectra with
   patch P6 upstream (§7.5); `argsort` and `top_k` if a consumer asks.
-  Neither consumer's first release needs them.
+  Neither consumer's first release needs them. `zuexact` and `zufft`
+  are on CRAN since this was written, so the reason is scope, not a
+  missing dependency.
+- zutsfm's asks from its Stage 11: a function that rounds R doubles to
+  single precision, and exact comparison for synthetic parity
+  fixtures. They are taken when zutsfm files them.
+- Graph construction against its 5 ms target (measured 21 to 31 ms,
+  design §12), if zutsfm's TimesFM port (its Stage 10) finds the
+  first-call cost too high.
 - Adopting zurand's `fold_bytes()` and f32 fills if zurand#63 and
   zurand#64 land, with a test that the bits are unchanged (§7.2).
-- Saving and restoring optimiser state for exact resumption (§6.6).
 - GPU backends as opt-in `configure` switches, Vulkan then Metal (§17
   question 5); until then zutsfm's `device` is the CPU.
 - Quantised weights, mixed-precision training, flash attention in
@@ -754,7 +1035,9 @@ the "pretrained block".
 - **Stage 12** depends on zutsfm's maintainer accepting a branch that
   swaps Toto's runtime; the order of the other two ports is zutsfm's
   roadmap decision (design §18).
-- **Stage 14** cannot close before zurand and zujson are on CRAN;
-  zujson is, zurand's submission is prepared.
+- **Stage 19** cannot close before `zurand` is on CRAN (`zujson` is).
+  Stages 15 to 18 do not wait for it.
+- **Stage 16** does not wait for upstream to take P12. It is vendored
+  with its issue, as P7 is.
 - Open question 9 (zurand#63, zurand#64) blocks nothing: Stage 5 ships
   with zulm's own folding and rounding.

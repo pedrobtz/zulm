@@ -416,10 +416,13 @@ consumer's first release, so they wait):
 - `argsort` and `top_k`, forward-only, if a consumer asks; the ports
   of §1.2 sort on doubles in R.
 
+The re-plan of 2026-12-04 adds two items to v0.1.0, because the
+submission waits for `zurand` and there is time: ggml `v1.2.0` as the
+upstream pin (D43), and saving and restoring a trainer's optimiser
+state so that training resumes exactly (D42, §6.6).
+
 **Later, when asked:**
 
-- Saving and restoring optimiser state (AdamW moments) so that training
-  resumes exactly; `zl_save()` persists parameters only (§6.6).
 - GPU backends as opt-in `configure` switches: Vulkan first, then Metal
   (§17).
 - Quantised weights (`Q8_0`, `Q4_0`) for inference, and mixed-precision
@@ -1051,11 +1054,22 @@ the ISA variant, because a result is reproducible only within one.
   unloaded, so such a store is still freed correctly. A store survives
   `fork()`: its memory is the child's copy and it holds no thread, so
   only objects that own threads (Stage 7) are made stale by a fork. `zl_save()` is
-  the persistence path, and it persists parameters only: a trainer's
-  AdamW moments and step count are not saved, `ggml-opt` exposes no
-  public accessor for them, and training resumed from a saved store
-  starts with fresh optimiser state. The documentation says so; exact
-  resumption is listed under Later (§2).
+  the persistence path for a store, and it persists parameters only.
+  A trainer is saved with `zl_trainer_save(tr, path)` and restored
+  into a new trainer with `zl_trainer_load(tr, path)` (D42): one GGUF
+  file holds the parameters as `zl_save()` writes them, the AdamW
+  moments `m` and `v` of each parameter as f32 tensors under
+  `zulm.opt.m.<name>` and `zulm.opt.v.<name>`, the step count, the
+  optimiser type and hyperparameters, and `accumulate`. Training
+  resumed this way equals uninterrupted training bit for bit, at the
+  same thread count or any other (§6.5). `zl_trainer_load()` refuses
+  a file whose parameter names, shapes, optimiser type or
+  `accumulate` differ from the trainer's, and `zl_trainer_save()`
+  refuses in the middle of an accumulation period, whose partial
+  gradients are not saved. `ggml-opt` keeps the moments and the step
+  count private; patch P12 (§9.3) adds the accessors. Without P12,
+  both functions are `zulm_invalid_argument`, as `clip_norm` is
+  without P7.
 
 ### 6.7 Threads and interruption
 
@@ -1847,6 +1861,20 @@ now.
 | P9 | GGUF tensor type checked before it is a `ggml_type` | UB (below) | none: vendored |
 | P10 | type-table functions called through their own types | UB (below) | none: vendored |
 | P11 | GGUF key type checked before it is a `gguf_type` | UB (below) | none: vendored |
+| P12 | optimiser state accessors in `ggml-opt` | missing (§6.6) | trainer state refused |
+
+**Status, re-plan (2026-12-04).** Upstream `v1.0.0` fixed `MEAN`
+backward (P1), and `v1.1.0` reads both GGUF types into an `int32_t`
+before checking their range
+([llama.cpp#32641](https://github.com/ggml-org/llama.cpp/pull/32641);
+[ggml#1660](https://github.com/ggml-org/ggml/issues/1660) is closed),
+which is what P9 and P11 do. The move to `v1.2.0` (D43) drops all
+three; their regression tests stay, now testing upstream's code. P12 is
+new: `ggml_opt_grad_m()` and `ggml_opt_grad_v()` return a parameter
+node's AdamW moment tensors (`NULL` under SGD), and `ggml_opt_iter()`
+and `ggml_opt_set_iter()` read and set the step count that AdamW's
+bias correction uses. It is a feature, like P7, and gets an upstream
+issue when it is vendored.
 
 **Status, Stage 14 (2026-10-15).** Every vendored bug fix now has an
 upstream issue, each with a reproducer run against ggml `master`
@@ -2656,6 +2684,11 @@ Stages 5 and 9" reads zulm's Stages 6 and 12.
     their misses recorded.
 12. The §1.1 model trains from a DuckDB table through an Arrow stream
     with results identical to training from the same rows as R arrays.
+13. The §1.1 model trained for 200 AdamW steps equals the same model
+    trained for 80 steps, saved with `zl_trainer_save()`, restored
+    into a new trainer with `zl_trainer_load()` and trained for 120
+    more: parameters and every reported loss identical, at one thread
+    and at two (D42).
 
 For 0.2: with `zuexact`, reported losses are identical under
 regrouping; `zl_spectrum()` agrees with `zufft` and `stats::fft()`.
@@ -2723,6 +2756,8 @@ job that holds it:
 | D39 | Preprocessing of pretrained models | in R on doubles, outside the graph (§6.9) |
 | D40 | Native build | zufft's hook: `ZULM_CFLAGS` and `ZULM_CXXFLAGS` from the environment in `src/Makevars`, empty by default, not in `Makevars.win`; one `native` variant; README and CI as zufft (§13.4) |
 | D41 | Flags in Makevars | none that R's Makevars check rejects; unrolling, exceptions and targets by pragma or `Makeconf` macro (§13.1, §13.4) |
+| D42 | Optimiser state | in v0.1.0: `zl_trainer_save()` and `zl_trainer_load()`, one GGUF file, exact resumption, through patch P12 (§6.6); decided 2026-12-04, when the submission window moved |
+| D43 | Upstream pin for v0.1.0 | ggml `v1.2.0`, then frozen until after the release; P1, P9 and P11 dropped as fixed upstream (§9.3); decided 2026-12-04 |
 
 ## 17. Open questions
 
