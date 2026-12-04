@@ -1888,7 +1888,15 @@ rows, or kept columns) with `CONCAT`. And `zl_load()` reserved a store
 for whatever a GGUF header claimed before reading the data, so a
 short file could make it allocate up to the memory cap; it now checks
 that every tensor's data lies inside the file first. Both are pinned in
-`test-fuzz-findings.R`. P2, P7, P8 and P10 stay: ggml#1661,
+`test-fuzz-findings.R`. A third: `ggml_flash_attn_ext()` now asserts
+that `q`'s rows are a multiple of 16 bytes, so `zl_flash_attention()`
+appends zero columns to `q` and `k` when the head width is not a
+multiple of 4, which leaves every product unchanged (`test-flash.R`).
+`ggml_acc()`, which carries a view's gradient, now asserts an offset
+under 2^30 bytes and keeps strides in `int32`, so the pre-check refuses
+a view of a tensor past 1 GiB on a gradient path rather than let ggml
+assert. No test reaches that refusal, because it needs a parameter over
+1 GiB. P2, P7, P8 and P10 stay: ggml#1661,
 #1662 and #1663 are open.
 
 **Status, re-plan (2026-12-04).** Upstream `v1.0.0` fixed `MEAN`
