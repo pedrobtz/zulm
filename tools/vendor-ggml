@@ -12,7 +12,7 @@
 # Patch drafts under tools/patches/drafts/ are not applied.
 set -eu
 
-TAG_DEFAULT=v1.0.0
+TAG_DEFAULT=v1.2.0
 REPO=https://github.com/ggml-org/ggml
 
 here=$(cd "$(dirname "$0")/.." && pwd)
@@ -79,8 +79,19 @@ for p in $patches; do
   # -N: a patch upstream already contains fails instead of being reversed.
   patch -s -N -p1 -d "$out" < "$here/tools/patches/$p"
 done
+# Some patch programs leave a .orig backup when a hunk applies at an
+# offset; it would be vendored and recorded. Rebase such a patch instead.
+backups=$(find "$out" \( -name '*.orig' -o -name '*.rej' \) -print)
+if [ -n "$backups" ]; then
+  echo "FAIL a patch applied with an offset or fuzz; rebase it:" >&2
+  echo "$backups" >&2
+  exit 1
+fi
 
 version=${tag#v}
+version_major=$(echo "$version" | cut -d. -f1)
+version_minor=$(echo "$version" | cut -d. -f2)
+version_patch=$(echo "$version" | cut -d. -f3)
 patch_list=$(echo $patches | tr ' ' ',')
 cat > "$out/src/ggml-version.h" <<EOH
 #pragma once
@@ -88,6 +99,9 @@ cat > "$out/src/ggml-version.h" <<EOH
 /* Written by tools/vendor-ggml; replaces upstream's ggml-version.h.in. */
 #define GGML_VERSION "$version"
 #define GGML_COMMIT  "${commit}"
+#define GGML_VERSION_MAJOR (${version_major})
+#define GGML_VERSION_MINOR (${version_minor})
+#define GGML_VERSION_PATCH (${version_patch})
 /* The tools/patches/ files applied, comma-separated (design §9.3). */
 #define ZULM_GGML_PATCHES "${patch_list}"
 EOH

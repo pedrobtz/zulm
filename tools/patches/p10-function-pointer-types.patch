@@ -87,7 +87,7 @@ Store wrappers of the exact types instead.
  
 --- a/src/ggml.c
 +++ b/src/ggml.c
-@@ -636,6 +636,21 @@
+@@ -638,6 +638,21 @@
  
  }
  
@@ -109,7 +109,7 @@ Store wrappers of the exact types instead.
  static const struct ggml_type_traits type_traits[GGML_TYPE_COUNT] = {
      [GGML_TYPE_I8] = {
          .type_name                = "i8",
-@@ -678,8 +693,8 @@
+@@ -680,8 +695,8 @@
          .blck_size                = 1,
          .type_size                = sizeof(ggml_fp16_t),
          .is_quantized             = false,
@@ -120,7 +120,7 @@ Store wrappers of the exact types instead.
      },
      [GGML_TYPE_Q1_0] = {
          .type_name                = "q1_0",
-@@ -903,8 +918,8 @@
+@@ -905,8 +920,8 @@
          .blck_size                = 1,
          .type_size                = sizeof(ggml_bf16_t),
          .is_quantized             = false,
