@@ -296,3 +296,178 @@ test_that("graphs grow their contexts as they need, and still name their calls",
   err <- expect_error(zl_trainer(g, zl_sgd()), class = "zulm_unsupported_backward")
   expect_match(deparse(err$call), "zl_clamp")
 })
+
+test_that("training resumed from zl_trainer_save() equals training never interrupted (§15 criterion 13)", {
+  batches <- lapply(1:200, synth_batch, n = 8L, b = 2L)
+  path <- withr::local_tempfile(fileext = ".gguf")
+  for (opt in list(zl_adamw(lr = 1e-3), zl_sgd(lr = 1e-2))) {
+    for (accumulate in c(1L, 4L)) {
+      for (threads in 1:2) {
+        r <- flow_resume(opt, accumulate, threads, batches, path, size = list(dim = 16L, n = 8L, b = 2L))
+        label <- sprintf("%s, accumulate %d, %d threads", opt$type, accumulate, threads)
+        expect_identical(r$resumed$losses, r$whole$losses, label = label)
+        expect_identical(r$resumed$params, r$whole$params, label = label)
+      }
+    }
+  }
+})
+
+test_that("a trainer resumed from zl_save() alone differs after one step", {
+  batches <- lapply(1:81, synth_batch, n = 8L, b = 2L)
+  size <- list(dim = 16L, n = 8L, b = 2L)
+  path <- withr::local_tempfile(fileext = ".gguf")
+  new <- function() do.call(flow_trainer, c(list(zl_adamw(lr = 1e-3)), size))
+  whole <- new()
+  flow_steps(whole$tr, batches, 1:81, 1L)
+  first <- new()
+  flow_steps(first$tr, batches, 1:80, 1L)
+  zl_save(first$p, path)
+  saved <- zl_load(path)
+  second <- new()
+  for (nm in zl_param_names(saved)) zl_param_set(second$p, nm, zl_param_get(saved, nm))
+  expect_identical(flow_params(second$p), flow_params(first$p))
+  flow_steps(second$tr, batches, 81L, 1L)
+  expect_false(identical(flow_params(second$p), flow_params(whole$p)))
+})
+
+test_that("AdamW's moments read through P12 match an R AdamW for three steps", {
+  lr <- 0.1
+  beta1 <- 0.9
+  beta2 <- 0.999
+  eps <- 1e-8
+  wd <- 0.01
+  m2 <- two_param_trainer(zl_adamw(lr = lr, beta1 = beta1, beta2 = beta2, eps = eps, weight_decay = wd))
+  state <- function(name) zlm_call("zlm_trainer_opt_state", m2$tr$ptr, name)
+  expect_identical(state("w")[[3L]], 1)
+  expect_identical(state("w")[1:2], list(c(0, 0, 0), c(0, 0, 0)))
+  # the oracle: AdamW as ggml computes it, in double precision from the
+  # f32 settings ggml reads
+  lr <- f32(lr)
+  beta1 <- f32(beta1)
+  beta2 <- f32(beta2)
+  eps <- f32(eps)
+  wd <- f32(wd)
+  w <- as.vector(zl_param_get(m2$p, "w"))
+  b <- as.vector(zl_param_get(m2$p, "b"))
+  m <- list(w = 0, b = 0)
+  v <- list(w = 0, b = 0)
+  for (k in 1:3) {
+    d <- two_param_data(k)
+    r <- as.vector(crossprod(w, d$x)) + b - as.vector(d$y)
+    g <- list(w = as.vector(2 / 8 * d$x %*% r), b = 2 / 8 * sum(r))
+    b1h <- 1 / (1 - beta1^k)
+    b2h <- 1 / (1 - beta2^k)
+    for (nm in c("w", "b")) {
+      m[[nm]] <- beta1 * m[[nm]] + (1 - beta1) * g[[nm]]
+      v[[nm]] <- beta2 * v[[nm]] + (1 - beta2) * g[[nm]]^2
+    }
+    w <- w * (1 - lr * wd) - lr * (m$w * b1h) / (sqrt(v$w * b2h) + eps)
+    b <- b * (1 - lr * wd) - lr * (m$b * b1h) / (sqrt(v$b * b2h) + eps)
+    zl_step(m2$tr, d)
+    for (nm in c("w", "b")) {
+      s <- state(nm)
+      expect_equal(s[[1L]], m[[nm]], tolerance = 1e-5, label = sprintf("m of %s at step %d", nm, k))
+      expect_equal(s[[2L]], v[[nm]], tolerance = 1e-5, label = sprintf("v of %s at step %d", nm, k))
+      expect_identical(s[[3L]], k + 1)
+    }
+  }
+  # b passes near 0, so compare both on w's scale
+  expect_equal(c(as.vector(zl_param_get(m2$p, "w")), zl_param_get(m2$p, "b")), c(w, b), tolerance = 1e-5)
+  # SGD keeps no moments
+  s <- two_param_trainer(zl_sgd(lr = 0.1))
+  expect_null(zlm_call("zlm_trainer_opt_state", s$tr$ptr, "w")[[1L]])
+})
+
+test_that("zl_trainer_load() refuses a file that does not match the trainer", {
+  path <- withr::local_tempfile(fileext = ".gguf")
+  a <- two_param_trainer(zl_adamw(lr = 0.1), accumulate = 2L)
+  for (k in 1:2) zl_step(a$tr, two_param_data(k))
+  zl_trainer_save(a$tr, path)
+  # names
+  other <- two_param_trainer(zl_adamw(lr = 0.1), accumulate = 2L, names = c("w", "bias"))
+  expect_error(zl_trainer_load(other$tr, path), class = "zulm_invalid_argument")
+  # shapes
+  other <- two_param_trainer(zl_adamw(lr = 0.1), accumulate = 2L, w_dim = c(1, 3))
+  expect_error(zl_trainer_load(other$tr, path), class = "zulm_shape_error")
+  # the optimiser
+  other <- two_param_trainer(zl_sgd(lr = 0.1), accumulate = 2L)
+  expect_error(zl_trainer_load(other$tr, path), class = "zulm_invalid_argument")
+  # accumulate
+  other <- two_param_trainer(zl_adamw(lr = 0.1), accumulate = 1L)
+  expect_error(zl_trainer_load(other$tr, path), class = "zulm_invalid_argument")
+  # a parameter the file has and the trainer's store lacks
+  other <- two_param_trainer(zl_adamw(lr = 0.1), accumulate = 2L)
+  zl_param(other$p, "extra", 2)
+  expect_error(zl_trainer_load(other$tr, path), class = "zulm_invalid_argument")
+  # the same trainer, built again, loads it
+  same <- two_param_trainer(zl_adamw(lr = 0.1), accumulate = 2L)
+  expect_identical(zl_trainer_load(same$tr, path), same$tr)
+  expect_identical(zl_param_get(same$p, "w"), zl_param_get(a$p, "w"))
+})
+
+test_that("a trainer is saved and loaded only between updates", {
+  path <- withr::local_tempfile(fileext = ".gguf")
+  a <- two_param_trainer(zl_adamw(lr = 0.1), accumulate = 4L)
+  zl_trainer_save(a$tr, path)
+  for (k in 1:3) {
+    zl_step(a$tr, two_param_data(k))
+    expect_error(zl_trainer_save(a$tr, path), class = "zulm_invalid_argument")
+    expect_error(zl_trainer_load(a$tr, path), class = "zulm_invalid_argument")
+  }
+  zl_step(a$tr, two_param_data(4))
+  expect_identical(zl_trainer_save(a$tr, path), path)
+  # zl_reset() does not restart ggml-opt's accumulation period
+  b <- two_param_trainer(zl_sgd(lr = 0.1), accumulate = 2L)
+  zl_step(b$tr, two_param_data(1))
+  zl_reset(b$tr)
+  expect_error(zl_trainer_save(b$tr, path), class = "zulm_invalid_argument")
+})
+
+test_that("trainer-state arguments and parameter names are checked", {
+  path <- withr::local_tempfile(fileext = ".gguf")
+  a <- two_param_trainer(zl_sgd(lr = 0.1))
+  expect_error(zl_trainer_save(a, path), class = "zulm_invalid_argument")
+  expect_error(zl_trainer_save(a$tr, NA_character_), class = "zulm_invalid_argument")
+  expect_error(zl_trainer_save(a$tr, c(path, path)), class = "zulm_invalid_argument")
+  expect_error(zl_trainer_load(a$tr, 1), class = "zulm_invalid_argument")
+  expect_error(zl_trainer_load(a$tr, file.path(tempdir(), "no-such-file.gguf")), class = "zulm_file_error")
+  expect_error(zl_trainer_load(a$tr, tempdir()), class = "zulm_file_error")
+  # a parameter file is not a trainer-state file
+  zl_save(a$p, path)
+  expect_error(zl_trainer_load(a$tr, path), class = "zulm_file_error")
+  # moment names are "zulm.opt.m." and the parameter's: 52 bytes fit
+  for (len in c(51L, 52L, 53L)) {
+    nm <- strrep("w", len)
+    t <- two_param_trainer(zl_sgd(lr = 0.1), names = c(nm, "b"))
+    if (len <= 52L) {
+      expect_identical(zl_trainer_save(t$tr, path), path)
+      expect_identical(zl_trainer_load(t$tr, path), t$tr)
+    } else {
+      expect_error(zl_trainer_save(t$tr, path), class = "zulm_invalid_argument")
+      expect_error(zl_trainer_load(t$tr, path), class = "zulm_invalid_argument")
+    }
+  }
+  t <- two_param_trainer(zl_sgd(lr = 0.1), names = c("zulm.opt.m.w", "b"))
+  expect_error(zl_trainer_save(t$tr, path), class = "zulm_invalid_argument")
+})
+
+test_that("trainer state needs patch P12", {
+  local_mocked_bindings(zlm_has_patch = function(file) FALSE)
+  path <- withr::local_tempfile(fileext = ".gguf")
+  a <- two_param_trainer(zl_sgd(lr = 0.1))
+  expect_error(zl_trainer_save(a$tr, path), class = "zulm_invalid_argument")
+  expect_error(zl_trainer_load(a$tr, path), class = "zulm_invalid_argument")
+  expect_false(file.exists(path))
+})
+
+test_that("a trainer from another variant is stale", {
+  usable <- zulm_info()$variants_usable
+  skip_if(length(usable) < 2L, "one usable variant")
+  withr::defer(zulm:::zlm_load_variant(NULL))
+  path <- withr::local_tempfile(fileext = ".gguf")
+  a <- two_param_trainer(zl_sgd(lr = 0.1))
+  zl_trainer_save(a$tr, path)
+  zulm:::zlm_load_variant(setdiff(usable, zulm_info()$variant)[[1L]])
+  expect_error(zl_trainer_save(a$tr, path), class = "zulm_stale_error")
+  expect_error(zl_trainer_load(a$tr, path), class = "zulm_stale_error")
+})

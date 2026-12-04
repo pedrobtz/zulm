@@ -96,3 +96,41 @@ test_that("index values convert to int32 and refuse NA", {
   expect_error(rt(2^31), class = "zulm_type_error")
   expect_error(rt("1"), class = "zulm_type_error")
 })
+
+test_that("a truncated or corrupted trainer-state file leaves the trainer as it was", {
+  dir <- withr::local_tempdir()
+  good <- file.path(dir, "good.gguf")
+  saved <- two_param_trainer(zl_adamw(lr = 0.1))
+  for (k in 1:5) zl_step(saved$tr, two_param_data(k))
+  zl_trainer_save(saved$tr, good)
+  bytes <- readBin(good, "raw", file.size(good))
+  poke <- function(from, to) {
+    at <- grepRaw(from, bytes, fixed = TRUE)
+    expect_length(at, 1L)
+    out <- bytes
+    out[at - 1L + seq_along(charToRaw(to))] <- charToRaw(to)
+    out
+  }
+  bad <- list(
+    truncated_header = bytes[1:40],
+    # padding after the last tensor is under 32 bytes
+    truncated_data = bytes[seq_len(length(bytes) - 40L)],
+    magic = c(charToRaw("FUGG"), bytes[-(1:4)]),
+    # the last moment renamed: every check before it passes
+    moment = poke("zulm.opt.v.b", "zulm.opt.v.c"),
+    optimiser = poke("adamw", "adamx"),
+    version = poke("zulm.opt.version", "zulm.opt.versioo")
+  )
+  tried <- two_param_trainer(zl_adamw(lr = 0.1))
+  never <- two_param_trainer(zl_adamw(lr = 0.1))
+  for (tr in list(tried, never)) zl_step(tr$tr, two_param_data(1))
+  for (case in names(bad)) {
+    path <- file.path(dir, paste0(case, ".gguf"))
+    writeBin(bad[[case]], path)
+    expect_error(zl_trainer_load(tried$tr, path), class = "zulm_file_error", label = case)
+    d <- two_param_data(10)
+    expect_identical(zl_step(tried$tr, d), zl_step(never$tr, d), label = case)
+    expect_identical(zl_param_get(tried$p, "w"), zl_param_get(never$p, "w"), label = case)
+    expect_identical(zl_param_get(tried$p, "b"), zl_param_get(never$p, "b"), label = case)
+  }
+})

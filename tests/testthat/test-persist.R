@@ -101,3 +101,39 @@ test_that("a file whose tensors exceed the memory cap is refused", {
   withr::local_options(zulm.max_bytes = 1000)
   expect_error(zl_load(path), class = "zulm_memory_error")
 })
+
+test_that("a trainer-state file round-trips to the same bytes", {
+  dir <- withr::local_tempdir()
+  for (opt in list(zl_adamw(lr = 0.1, weight_decay = 0.01), zl_sgd(lr = 0.1))) {
+    a <- two_param_trainer(opt, accumulate = 2L)
+    for (k in 1:6) zl_step(a$tr, two_param_data(k))
+    first <- file.path(dir, "first.gguf")
+    again <- file.path(dir, "again.gguf")
+    zl_trainer_save(a$tr, first)
+    b <- two_param_trainer(opt, accumulate = 2L)
+    zl_trainer_load(b$tr, first)
+    zl_trainer_save(b$tr, again)
+    expect_identical(readBin(again, "raw", file.size(again)), readBin(first, "raw", file.size(first)))
+  }
+})
+
+test_that("zl_load() reads a trainer-state file's parameters without its moments", {
+  path <- withr::local_tempfile(fileext = ".gguf")
+  a <- two_param_trainer(zl_adamw(lr = 0.1), accumulate = 2L)
+  for (k in 1:4) zl_step(a$tr, two_param_data(k))
+  zl_trainer_save(a$tr, path)
+  p <- zl_load(path)
+  expect_identical(zl_param_names(p), c("w", "b"))
+  expect_identical(zl_param_get(p, "w"), zl_param_get(a$p, "w"))
+  expect_identical(zl_param_get(p, "b"), zl_param_get(a$p, "b"))
+  meta <- attr(p, "metadata")
+  expect_identical(meta[["zulm.opt.type"]], "adamw")
+  expect_identical(meta[["zulm.opt.accumulate"]], 2L)
+  expect_identical(meta[["zulm.opt.steps"]], 4)
+  expect_identical(meta[["zulm.opt.iter"]], 3)
+  # a plain store's tensors named like moments are still read
+  q <- zl_params()
+  zl_param(q, "zulm.opt.m.w", 2, init = zl_init_ones())
+  zl_save(q, path)
+  expect_identical(zl_param_names(zl_load(path)), "zulm.opt.m.w")
+})
