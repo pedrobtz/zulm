@@ -38,8 +38,9 @@ a new store, with every tensor in single precision unless \code{keep_types}
 is \code{TRUE}.
 }
 \details{
-Only parameters are saved: the state of an optimiser is not, so
-training resumed from a loaded store starts with fresh optimiser state.
+To save a trainer with its optimiser state, use \code{\link[=zl_trainer_save]{zl_trainer_save()}}.
+\code{zl_load()} reads the parameters of such a file and leaves out the
+optimiser state.
 
 Tensor dimensions follow R's order: a GGUF tensor of \verb{ne = \{d1, d2\}}
 is an R matrix of \code{dim = c(d1, d2)}, which NumPy reads as an array of

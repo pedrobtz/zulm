@@ -6,8 +6,9 @@
 #' a new store, with every tensor in single precision unless `keep_types`
 #' is `TRUE`.
 #'
-#' Only parameters are saved: the state of an optimiser is not, so
-#' training resumed from a loaded store starts with fresh optimiser state.
+#' To save a trainer with its optimiser state, use [zl_trainer_save()].
+#' `zl_load()` reads the parameters of such a file and leaves out the
+#' optimiser state.
 #'
 #' Tensor dimensions follow R's order: a GGUF tensor of `ne = {d1, d2}`
 #' is an R matrix of `dim = c(d1, d2)`, which NumPy reads as an array of
@@ -59,7 +60,7 @@ zl_load <- function(path, keep_types = FALSE) {
   if (!file.exists(full) || dir.exists(full)) {
     zlm_abort(sprintf("There is no file '%s'.", path), "zulm_file_error")
   }
-  res <- zlm_call("zlm_store_load", enc2utf8(full), zlm_max_bytes(), keep_types)
+  res <- zlm_call("zlm_store_load", enc2utf8(full), zlm_max_bytes(), keep_types, FALSE)
   zlm_new_params(res[[1L]], metadata = res[[2L]])
 }
 

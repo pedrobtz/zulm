@@ -653,33 +653,42 @@ static void *convert_data(const struct ggml_tensor *t, enum ggml_type to) {
   return out;
 }
 
-SEXP zlm_store_save(SEXP ptr, SEXP path, SEXP type, SEXP meta, SEXP max_bytes) {
-  zlm_store *s = zlm_store_from(ptr);
-  const char *fname = Rf_translateCharUTF8(STRING_ELT(path, 0));
-  enum ggml_type to = zlm_type_from_string(CHAR(STRING_ELT(type, 0)));
+/* Writes the store's parameters as `to`, the R metadata `meta`, then the
+   key-value pairs `add_kv` sets and `n_extra` more tensors, whose data
+   the caller keeps alive, to a GGUF file (zl_save(), zl_trainer_save()).
+   Raises zulm_memory_error or zulm_file_error after freeing its own. */
+void zlm_store_write(zlm_store *s, const char *fname, enum ggml_type to, SEXP meta, double max_bytes,
+                     void (*add_kv)(struct gguf_context *, void *), void *ud,
+                     const struct ggml_tensor *extra, const int *extra_ranks, int n_extra) {
   double need = 0;
   for (int i = 0; i < s->n; i++) {
     if (s->tensors[i]->type != to) {
       need += (double) ggml_nelements(s->tensors[i]) * (4.0 + (double) ggml_type_size(to));
     }
   }
-  if (need > Rf_asReal(max_bytes)) {
-    zlm_raise_memory(need, Rf_asReal(max_bytes), "Converting the store for saving");
+  if (need > max_bytes) {
+    zlm_raise_memory(need, max_bytes, "Converting the store for saving");
   }
-  struct gguf_context *g = gguf_init_empty();
+  /* R allocations first: nothing below raises until g is freed */
+  int n_ranks = s->n + n_extra;
+  int *saved_ranks = (int *) R_alloc((size_t) (n_ranks > 0 ? n_ranks : 1), sizeof(int));
   SEXP keys = Rf_getAttrib(meta, R_NamesSymbol);
+  struct gguf_context *g = gguf_init_empty();
   for (R_xlen_t i = 0; i < Rf_xlength(meta); i++) {
     set_meta(g, Rf_translateCharUTF8(STRING_ELT(keys, i)), VECTOR_ELT(meta, i));
   }
   /* state tensors are not saved (design §6.9) */
   int n_saved = 0;
-  int *saved_ranks = (int *) R_alloc((size_t) (s->n > 0 ? s->n : 1), sizeof(int));
   for (int i = 0; i < s->n; i++) {
     if (s->kinds[i] == ZLM_KIND_PARAM) saved_ranks[n_saved++] = s->ranks[i];
+  }
+  for (int i = 0; i < n_extra; i++) {
+    saved_ranks[n_saved++] = extra_ranks[i];
   }
   if (n_saved > 0) {
     gguf_set_arr_data(g, ZLM_RANKS_KEY, GGUF_TYPE_INT32, saved_ranks, (size_t) n_saved);
   }
+  if (add_kv != NULL) add_kv(g, ud);
   void **converted = (void **) calloc((size_t) (s->n > 0 ? s->n : 1), sizeof(void *));
   int failed = converted == NULL;
   for (int i = 0; i < s->n && !failed; i++) {
@@ -695,6 +704,9 @@ SEXP zlm_store_save(SEXP ptr, SEXP path, SEXP type, SEXP meta, SEXP max_bytes) {
       gguf_set_tensor_type(g, t->name, to);
       gguf_set_tensor_data(g, t->name, converted[i]);
     }
+  }
+  for (int i = 0; i < n_extra && !failed; i++) {
+    gguf_add_tensor(g, &extra[i]);
   }
   char msg[2048] = "";
   int status = ZLM_STATUS_OK;
@@ -717,6 +729,13 @@ SEXP zlm_store_save(SEXP ptr, SEXP path, SEXP type, SEXP meta, SEXP max_bytes) {
   if (!job.ok) {
     file_error("Could not write '%s': %s", fname, log_detail(detail, sizeof detail));
   }
+}
+
+SEXP zlm_store_save(SEXP ptr, SEXP path, SEXP type, SEXP meta, SEXP max_bytes) {
+  zlm_store *s = zlm_store_from(ptr);
+  const char *fname = Rf_translateCharUTF8(STRING_ELT(path, 0));
+  enum ggml_type to = zlm_type_from_string(CHAR(STRING_ELT(type, 0)));
+  zlm_store_write(s, fname, to, meta, Rf_asReal(max_bytes), NULL, NULL, NULL, NULL, 0);
   return R_NilValue;
 }
 
@@ -813,9 +832,11 @@ static void gguf_finalize(SEXP x) {
 #endif
 
 /* zl_load(): a new store with every tensor of a GGUF file widened to f32
-   (design §6.1), and the metadata as a named list. */
-SEXP zlm_store_load(SEXP path, SEXP max_bytes, SEXP keep_types) {
+   (design §6.1), and the metadata as a named list. The optimiser moments
+   of a trainer-state file (zl_trainer_save()) are read only `with_opt`. */
+SEXP zlm_store_load(SEXP path, SEXP max_bytes, SEXP keep_types, SEXP with_opt) {
   int keep = Rf_asLogical(keep_types) == 1;
+  int opt = Rf_asLogical(with_opt) == 1;
   const char *fname = Rf_translateCharUTF8(STRING_ELT(path, 0));
   char msg[2048] = "";
   char detail[1024];
@@ -832,33 +853,43 @@ SEXP zlm_store_load(SEXP path, SEXP max_bytes, SEXP keep_types) {
   /* From here every R error frees g through this pointer's finalizer. */
   SEXP gptr = PROTECT(R_MakeExternalPtr(g, R_NilValue, R_NilValue));
   R_RegisterCFinalizerEx(gptr, gguf_finalize, TRUE);
-  int64_t n = gguf_get_n_tensors(g);
-  if (n > 1000000) {
+  int64_t n_file = gguf_get_n_tensors(g);
+  if (n_file > 1000000) {
     file_error("'%s' %s", fname, "lists too many tensors.");
+  }
+  /* the file's tensors read into the store: all of them, or a trainer-state
+     file's parameters without its moments */
+  int64_t *idx = (int64_t *) R_alloc((size_t) (n_file > 0 ? n_file : 1), sizeof(int64_t));
+  int skip_opt = !opt && gguf_find_key(g, ZLM_OPT_VERSION_KEY) >= 0;
+  int64_t n = 0;
+  for (int64_t i = 0; i < n_file; i++) {
+    if (skip_opt && zlm_is_opt_tensor(gguf_get_tensor_name(g, i))) continue;
+    idx[n++] = i;
   }
   /* ranks written by zl_save(), when present and consistent */
   const int32_t *ranks_meta = NULL;
   int64_t kr = gguf_find_key(g, ZLM_RANKS_KEY);
   if (kr >= 0 && gguf_get_kv_type(g, kr) == GGUF_TYPE_ARRAY &&
-      gguf_get_arr_type(g, kr) == GGUF_TYPE_INT32 && (int64_t) gguf_get_arr_n(g, kr) == n) {
+      gguf_get_arr_type(g, kr) == GGUF_TYPE_INT32 && (int64_t) gguf_get_arr_n(g, kr) == n_file) {
     ranks_meta = (const int32_t *) gguf_get_arr_data(g, kr);
   }
   const char **names = (const char **) R_alloc((size_t) (n > 0 ? n : 1), sizeof(char *));
   int64_t (*ne)[GGML_MAX_DIMS] = (int64_t (*)[GGML_MAX_DIMS]) R_alloc((size_t) (n > 0 ? n : 1), sizeof *ne);
   int *ranks = (int *) R_alloc((size_t) (n > 0 ? n : 1), sizeof(int));
   enum ggml_type *types = (enum ggml_type *) R_alloc((size_t) (n > 0 ? n : 1), sizeof(enum ggml_type));
-  for (int64_t i = 0; i < n; i++) {
+  for (int64_t r = 0; r < n; r++) {
+    int64_t i = idx[r];
     enum ggml_type tp = gguf_get_tensor_type(g, i);
     if (tp != GGML_TYPE_F32 && tp != GGML_TYPE_F16 && tp != GGML_TYPE_BF16) {
       const char *tn = ggml_type_name(tp);
       zlm_raise("zulm_file_error", R_NilValue,
                 "'%s' holds a tensor of type %s; zulm reads f32, f16 and bf16.", fname, tn);
     }
-    names[i] = gguf_get_tensor_name(g, i);
+    names[r] = gguf_get_tensor_name(g, i);
     const int64_t *tne = gguf_get_tensor_ne(g, i);
     int rank = 1;
     for (int k = 0; k < GGML_MAX_DIMS; k++) {
-      ne[i][k] = tne[k];
+      ne[r][k] = tne[k];
       if (tne[k] < 1) {
         file_error("'%s' %s", fname, "holds a tensor with an empty dimension.");
       }
@@ -867,8 +898,8 @@ SEXP zlm_store_load(SEXP path, SEXP max_bytes, SEXP keep_types) {
     if (ranks_meta != NULL && ranks_meta[i] >= rank && ranks_meta[i] <= GGML_MAX_DIMS) {
       rank = ranks_meta[i];
     }
-    ranks[i] = rank;
-    types[i] = keep ? tp : GGML_TYPE_F32;
+    ranks[r] = rank;
+    types[r] = keep ? tp : GGML_TYPE_F32;
   }
   size_t data_off = gguf_get_data_offset(g);
   /* every tensor's data lies inside the file, checked before the store is
@@ -882,7 +913,8 @@ SEXP zlm_store_load(SEXP path, SEXP max_bytes, SEXP keep_types) {
     double fsize = zlm_fseek(fs, 0, SEEK_END) == 0 ? (double) zlm_ftell(fs) : -1.0;
     fclose(fs);
     int outside = fsize < 0;
-    for (int64_t i = 0; i < n && !outside; i++) {
+    for (int64_t r = 0; r < n && !outside; r++) {
+      int64_t i = idx[r];
       double end = (double) data_off + (double) gguf_get_tensor_offset(g, i) + (double) gguf_get_tensor_size(g, i);
       outside = end > fsize;
     }
@@ -905,8 +937,9 @@ SEXP zlm_store_load(SEXP path, SEXP max_bytes, SEXP keep_types) {
   int bad = 0;
   void *tmp = NULL;
   size_t tmp_cap = 0;
-  for (int64_t i = 0; i < n && !bad; i++) {
-    struct ggml_tensor *t = s->tensors[i];
+  for (int64_t r = 0; r < n && !bad; r++) {
+    int64_t i = idx[r];
+    struct ggml_tensor *t = s->tensors[r];
     enum ggml_type tp = gguf_get_tensor_type(g, i);
     size_t size = gguf_get_tensor_size(g, i);
     if (zlm_fseek(f, (long long) (data_off + gguf_get_tensor_offset(g, i)), SEEK_SET) != 0) {

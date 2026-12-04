@@ -6,6 +6,7 @@
 #include "ggml-backend.h"
 #include "zlm_r.h"
 #include <stdint.h>
+#include <string.h>
 
 typedef struct {
   struct ggml_context *ctx;   /* tensor metadata of one allocation batch */
@@ -41,6 +42,23 @@ int zlm_api_state_shape(const zlm_store *s, const char *name, int64_t ne[4], int
 int zlm_api_state_read_f32(const zlm_store *s, const char *name, float *dst, int64_t n);
 int zlm_api_state_write_f32_at(zlm_store *s, const char *name, int64_t offset, const float *src, int64_t n);
 
+/* A trainer-state file (zl_trainer_save(), design §6.6): a GGUF file of a
+   store's parameters with this key, and each trained parameter's AdamW
+   moments as f32 tensors named with these prefixes. */
+#define ZLM_OPT_VERSION_KEY "zulm.opt.version"
+#define ZLM_OPT_M_PREFIX "zulm.opt.m."
+#define ZLM_OPT_V_PREFIX "zulm.opt.v."
+#define ZLM_OPT_PREFIX_LEN 11
+static inline int zlm_is_opt_tensor(const char *name) {
+  return strncmp(name, ZLM_OPT_M_PREFIX, ZLM_OPT_PREFIX_LEN) == 0 ||
+         strncmp(name, ZLM_OPT_V_PREFIX, ZLM_OPT_PREFIX_LEN) == 0;
+}
+
+struct gguf_context;
+void zlm_store_write(zlm_store *s, const char *fname, enum ggml_type to, SEXP meta, double max_bytes,
+                     void (*add_kv)(struct gguf_context *, void *), void *ud,
+                     const struct ggml_tensor *extra, const int *extra_ranks, int n_extra);
+
 SEXP zlm_store_new(void);
 SEXP zlm_store_free_(SEXP ptr);
 SEXP zlm_store_add(SEXP ptr, SEXP name, SEXP dims, SEXP type, SEXP values, SEXP max_bytes, SEXP kind);
@@ -50,6 +68,6 @@ SEXP zlm_store_set(SEXP ptr, SEXP name, SEXP values);
 SEXP zlm_store_info(SEXP ptr);
 SEXP zlm_store_tensor_info(SEXP ptr, SEXP name);
 SEXP zlm_store_save(SEXP ptr, SEXP path, SEXP type, SEXP meta, SEXP max_bytes);
-SEXP zlm_store_load(SEXP path, SEXP max_bytes, SEXP keep_types);
+SEXP zlm_store_load(SEXP path, SEXP max_bytes, SEXP keep_types, SEXP with_opt);
 
 #endif

@@ -23,6 +23,7 @@
 #include "ggml-backend.h"
 #include "ggml-cpu.h"
 #include "ggml-opt.h"
+#include "gguf.h"
 #include "zlm_glue.h"
 #include "zlm_graph.h"
 #include "zlm_pool.h"
@@ -655,6 +656,8 @@ SEXP zlm_trainer_new(SEXP gptr, SEXP loss_h, SEXP optimizer, SEXP pars, SEXP acc
   t->loss = loss;
   const double *pp = REAL(pars);
   int adamw = strcmp(CHAR(STRING_ELT(optimizer, 0)), "adamw") == 0;
+  t->adamw = adamw;
+  t->accumulate = Rf_asInteger(accumulate);
   t->pars = ggml_opt_get_default_optimizer_params(NULL);
   t->pars.adamw.alpha = (float) pp[0];
   t->pars.adamw.beta1 = (float) pp[1];
@@ -730,6 +733,8 @@ SEXP zlm_trainer_step(SEXP tptr, SEXP lr) {
   ggml_opt_alloc(t->opt, true);
   ggml_opt_eval(t->opt, NULL);
   t->evals += 1;
+  /* as ggml-opt counts opt_i, which zl_reset() leaves as it is */
+  t->period_i = (t->period_i + 1) % t->accumulate;
   if (zlm_interrupted()) {
     zlm_raise("zulm_interrupt", R_NilValue,
               "The step was interrupted; the optimiser's state is now undefined: call zl_reset().");
@@ -749,6 +754,208 @@ SEXP zlm_trainer_reset(SEXP tptr) {
 
 SEXP zlm_trainer_evals(SEXP tptr) {
   return Rf_ScalarReal(trainer_from(tptr)->evals);
+}
+
+/* ---- the trainer's state (design §6.6, patch P12) ---------------------- */
+
+/* The trainer-state file's format; zl_trainer_load() refuses others. */
+#define ZLM_OPT_VERSION 1
+
+/* Refuses what a trainer-state file cannot hold: a save or load inside an
+   accumulation period, whose partial gradients are not saved, and a
+   parameter whose moments' names would not fit or would be ambiguous. */
+static void trainer_state_check(const zlm_trainer *t, const char *what) {
+  if (t->period_i != 0) {
+    zlm_raise("zulm_invalid_argument", R_NilValue,
+              "The trainer is %d of %d batches into an accumulation period; %s between updates.",
+              t->period_i, t->accumulate, what);
+  }
+  const zlm_store *s = t->g->store;
+  for (int i = 0; i < s->n; i++) {
+    if (s->kinds[i] != ZLM_KIND_PARAM) continue;
+    const char *nm = s->tensors[i]->name;
+    if (zlm_is_opt_tensor(nm)) {
+      zlm_raise("zulm_invalid_argument", R_NilValue,
+                "The parameter name \"%s\" is reserved for optimiser state.", nm);
+    }
+    if (strlen(nm) + ZLM_OPT_PREFIX_LEN >= GGML_MAX_NAME) {
+      zlm_raise("zulm_invalid_argument", R_NilValue,
+                "The parameter name \"%s\" is too long for its optimiser state: at most %d bytes.", nm,
+                GGML_MAX_NAME - 1 - ZLM_OPT_PREFIX_LEN);
+    }
+  }
+}
+
+static void trainer_kv(struct gguf_context *g, void *ud) {
+  const zlm_trainer *t = (const zlm_trainer *) ud;
+  gguf_set_val_i32(g, ZLM_OPT_VERSION_KEY, ZLM_OPT_VERSION);
+  gguf_set_val_str(g, "zulm.opt.type", t->adamw ? "adamw" : "sgd");
+  gguf_set_val_i32(g, "zulm.opt.accumulate", t->accumulate);
+  gguf_set_val_i64(g, "zulm.opt.steps", (int64_t) t->evals);
+  gguf_set_val_i64(g, "zulm.opt.iter", ggml_opt_iter(t->opt));
+  gguf_set_val_f32(g, "zulm.opt.lr", t->base_lr);
+  gguf_set_val_f32(g, "zulm.opt.beta1", t->adamw ? t->pars.adamw.beta1 : 0.0f);
+  gguf_set_val_f32(g, "zulm.opt.beta2", t->adamw ? t->pars.adamw.beta2 : 0.0f);
+  gguf_set_val_f32(g, "zulm.opt.eps", t->adamw ? t->pars.adamw.eps : 0.0f);
+  gguf_set_val_f32(g, "zulm.opt.weight_decay", t->pars.adamw.wd);
+  gguf_set_val_f32(g, "zulm.opt.clip_norm", t->pars.clip);
+}
+
+/* zl_trainer_save(): the store's parameters as zl_save() writes them in
+   f32, each trained parameter's AdamW moments, and the counts and
+   settings trainer_kv() writes. */
+SEXP zlm_trainer_save(SEXP tptr, SEXP path, SEXP max_bytes) {
+  zlm_trainer *t = trainer_from(tptr);
+  trainer_state_check(t, "save it");
+  zlm_store *s = t->g->store;
+  const char *fname = Rf_translateCharUTF8(STRING_ELT(path, 0));
+  /* tensor headers for the moments, named for the file; their data stays
+     in ggml-opt's buffer, which is host memory */
+  struct ggml_tensor *extra = (struct ggml_tensor *) R_alloc((size_t) (2 * s->n + 1), sizeof *extra);
+  int *ranks = (int *) R_alloc((size_t) (2 * s->n + 1), sizeof(int));
+  int n_extra = 0;
+  for (int i = 0; i < s->n; i++) {
+    struct ggml_tensor *p = s->tensors[i];
+    if (s->kinds[i] != ZLM_KIND_PARAM) continue;
+    struct ggml_tensor *mv[2] = { ggml_opt_grad_m(t->opt, p), ggml_opt_grad_v(t->opt, p) };
+    const char *prefix[2] = { ZLM_OPT_M_PREFIX, ZLM_OPT_V_PREFIX };
+    for (int k = 0; k < 2; k++) {
+      if (mv[k] == NULL) continue;
+      char nm[GGML_MAX_NAME];
+      snprintf(nm, sizeof nm, "%s%s", prefix[k], p->name);
+      extra[n_extra] = *mv[k];
+      ggml_set_name(&extra[n_extra], nm);
+      ranks[n_extra] = s->ranks[i];
+      n_extra++;
+    }
+  }
+  zlm_store_write(s, fname, GGML_TYPE_F32, R_NilValue, Rf_asReal(max_bytes), trainer_kv, t, extra, ranks,
+                  n_extra);
+  return R_NilValue;
+}
+
+static int same_shape(const struct ggml_tensor *a, const struct ggml_tensor *b) {
+  for (int k = 0; k < GGML_MAX_DIMS; k++) {
+    if (a->ne[k] != b->ne[k]) return 0;
+  }
+  return 1;
+}
+
+/* f32 values of `src` into the store tensor `dst`, in its own type: exact
+   for values that came from that type */
+static void copy_param(struct ggml_tensor *dst, const struct ggml_tensor *src) {
+  int64_t n = ggml_nelements(dst);
+  const float *v = (const float *) src->data;
+  switch (dst->type) {
+    case GGML_TYPE_F32: memcpy(dst->data, v, (size_t) n * sizeof(float)); break;
+    case GGML_TYPE_F16: ggml_fp32_to_fp16_row(v, (ggml_fp16_t *) dst->data, n); break;
+    case GGML_TYPE_BF16: ggml_fp32_to_bf16_row(v, (ggml_bf16_t *) dst->data, n); break;
+    default: break;
+  }
+}
+
+/* zl_trainer_load(), after R has read the file with zl_load()'s reader
+   into the store `sptr`, moments included, and checked its settings:
+   checks the parameters and moments against the trainer's, then copies
+   them in, and sets the step counts. Nothing changes until every check
+   has passed. */
+SEXP zlm_trainer_restore(SEXP tptr, SEXP sptr, SEXP steps, SEXP iter) {
+  zlm_trainer *t = trainer_from(tptr);
+  zlm_store *f = zlm_store_from(sptr);
+  trainer_state_check(t, "load into it");
+  double st = Rf_asReal(steps), it = Rf_asReal(iter);
+  if (!(st >= 0) || st != floor(st) || st > 9.007199254740992e15 || !(it >= 1) || it != floor(it) ||
+      it > 9.007199254740992e15) {
+    zlm_raise("zulm_file_error", R_NilValue, "The file's step counts are not valid.");
+  }
+  zlm_store *s = t->g->store;
+  int n_params = 0, n_moments = 0, n_file = 0, n_file_moments = 0;
+  for (int i = 0; i < f->n; i++) {
+    if (zlm_is_opt_tensor(f->tensors[i]->name)) n_file_moments++;
+    else n_file++;
+    if (f->tensors[i]->type != GGML_TYPE_F32) {
+      zlm_raise("zulm_internal_error", R_NilValue, "The file was not read as f32.");
+    }
+  }
+  for (int i = 0; i < s->n; i++) {
+    struct ggml_tensor *p = s->tensors[i];
+    if (s->kinds[i] != ZLM_KIND_PARAM) continue;
+    n_params++;
+    const struct ggml_tensor *q = zlm_store_find(f, p->name);
+    if (q == NULL) {
+      zlm_raise("zulm_invalid_argument", R_NilValue, "The file has no parameter \"%s\".", p->name);
+    }
+    if (!same_shape(p, q)) {
+      zlm_raise("zulm_shape_error", R_NilValue,
+                "The parameter \"%s\" has dimensions %lld x %lld x %lld x %lld in the file and "
+                "%lld x %lld x %lld x %lld in the trainer.",
+                p->name, (long long) q->ne[0], (long long) q->ne[1], (long long) q->ne[2], (long long) q->ne[3],
+                (long long) p->ne[0], (long long) p->ne[1], (long long) p->ne[2], (long long) p->ne[3]);
+    }
+    struct ggml_tensor *mv[2] = { ggml_opt_grad_m(t->opt, p), ggml_opt_grad_v(t->opt, p) };
+    const char *prefix[2] = { ZLM_OPT_M_PREFIX, ZLM_OPT_V_PREFIX };
+    for (int k = 0; k < 2; k++) {
+      char nm[GGML_MAX_NAME];
+      snprintf(nm, sizeof nm, "%s%s", prefix[k], p->name);
+      const struct ggml_tensor *fm = zlm_store_find(f, nm);
+      if (mv[k] == NULL && fm != NULL) {
+        zlm_raise("zulm_invalid_argument", R_NilValue,
+                  "The file holds optimiser state for \"%s\", which the trainer does not train.", p->name);
+      }
+      if (mv[k] != NULL && (fm == NULL || !same_shape(mv[k], fm))) {
+        zlm_raise("zulm_file_error", R_NilValue, "The file lacks the optimiser state of \"%s\".", p->name);
+      }
+      if (mv[k] != NULL) n_moments++;
+    }
+  }
+  if (n_file != n_params) {
+    zlm_raise("zulm_invalid_argument", R_NilValue,
+              "The file holds %d parameters and the trainer's store %d.", n_file, n_params);
+  }
+  if (n_file_moments != n_moments) {
+    zlm_raise("zulm_invalid_argument", R_NilValue,
+              "The file holds optimiser state for parameters the trainer does not train.");
+  }
+  /* every check has passed: copy */
+  for (int i = 0; i < s->n; i++) {
+    struct ggml_tensor *p = s->tensors[i];
+    if (s->kinds[i] != ZLM_KIND_PARAM) continue;
+    copy_param(p, zlm_store_find(f, p->name));
+    struct ggml_tensor *mv[2] = { ggml_opt_grad_m(t->opt, p), ggml_opt_grad_v(t->opt, p) };
+    const char *prefix[2] = { ZLM_OPT_M_PREFIX, ZLM_OPT_V_PREFIX };
+    for (int k = 0; k < 2; k++) {
+      if (mv[k] == NULL) continue;
+      char nm[GGML_MAX_NAME];
+      snprintf(nm, sizeof nm, "%s%s", prefix[k], p->name);
+      const struct ggml_tensor *fm = zlm_store_find(f, nm);
+      ggml_backend_tensor_set(mv[k], fm->data, 0, ggml_nbytes(mv[k]));
+    }
+  }
+  ggml_opt_set_iter(t->opt, (int64_t) it);
+  t->evals = st;
+  return R_NilValue;
+}
+
+/* For the tests: a parameter's AdamW moments as read through P12 (NULL
+   under SGD), and ggml-opt's step count. */
+SEXP zlm_trainer_opt_state(SEXP tptr, SEXP name) {
+  zlm_trainer *t = trainer_from(tptr);
+  struct ggml_tensor *p = zlm_store_find(t->g->store, Rf_translateCharUTF8(STRING_ELT(name, 0)));
+  if (p == NULL) zlm_raise("zulm_invalid_argument", R_NilValue, "No such parameter.");
+  SEXP out = PROTECT(Rf_allocVector(VECSXP, 3));
+  struct ggml_tensor *mv[2] = { ggml_opt_grad_m(t->opt, p), ggml_opt_grad_v(t->opt, p) };
+  for (int k = 0; k < 2; k++) {
+    if (mv[k] == NULL) continue;
+    int64_t n = ggml_nelements(mv[k]);
+    SEXP v = Rf_allocVector(REALSXP, (R_xlen_t) n);
+    SET_VECTOR_ELT(out, k, v);
+    float *buf = (float *) R_alloc((size_t) n, sizeof(float));
+    ggml_backend_tensor_get(mv[k], buf, 0, (size_t) n * sizeof(float));
+    for (int64_t i = 0; i < n; i++) REAL(v)[i] = buf[i];
+  }
+  SET_VECTOR_ELT(out, 2, Rf_ScalarReal((double) ggml_opt_iter(t->opt)));
+  UNPROTECT(1);
+  return out;
 }
 
 SEXP zlm_trainer_free_(SEXP tptr) {
