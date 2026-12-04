@@ -117,7 +117,7 @@ at or before it.</p>
 (an input declared with <code><a href="zl_graph.html">zl_int()</a></code>). <code>mode = "interleaved"</code> rotates
 adjacent pairs ('ggml”s default and Toto's convention); <code>mode = "half"</code> rotates the first half against the second (TimesFM, Chronos-2,
 most Hugging Face checkpoints). <code>n_dims</code> below <code>head_dim</code> rotates the
-leading <code>n_dims</code> only.</p>
+leading <code>n_dims</code> only. <code>head_dim</code> must be even.</p>
 <p><code>zl_rms_norm()</code> divides each column by its root mean square;
 <code>zl_layer_norm()</code> subtracts the column mean first.</p>
     </div>

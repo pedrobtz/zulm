@@ -30,5 +30,5 @@ info <- zulm_info()
 info$variant
 #> [1] "avx2"
 info$ggml_version
-#> [1] "0.26.0"
+#> [1] "1.2.0"
 ```

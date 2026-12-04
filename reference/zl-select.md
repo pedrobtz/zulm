@@ -5,7 +5,7 @@ and 1s. `zl_clamp()` limits values to `[lo, hi]`. `zl_tri()` keeps one
 triangle of each matrix, as
 [`lower.tri()`](https://rdrr.io/r/base/lower.tri.html) and
 [`upper.tri()`](https://rdrr.io/r/base/lower.tri.html) select it, and
-sets the rest to zero. `zl_clamp()` and `zl_tri()` have no gradient.
+sets the rest to zero. `zl_clamp()` has no gradient.
 
 ## Usage
 

@@ -9,7 +9,7 @@
   batches from Arrow streams, and a versioned C interface for other
   packages.
 
-- Bundles the CPU subset of ‘ggml’ v0.26.0, built once per
+- Bundles the CPU subset of ‘ggml’ v1.2.0, built once per
   instruction-set level (`baseline`, `sse42` and `avx2` on x86-64,
   `neon` on arm64); the best level the CPU supports is loaded with the
   package, and `options(zulm.variant =)` forces another.
@@ -44,6 +44,9 @@
   [`zl_load()`](https://pedrobtz.github.io/zulm/reference/zl_save.md)
   write and read stores as GGUF files, with metadata, at f32, f16 or
   bf16.
+  [`zl_load()`](https://pedrobtz.github.io/zulm/reference/zl_save.md)
+  checks that the file holds every tensor’s data before it reserves
+  memory for them.
 
 - Every error inherits `zulm_error` and every warning `zulm_warning`;
   see
@@ -119,9 +122,15 @@
   [`zl_grad()`](https://pedrobtz.github.io/zulm/reference/zl_trainer.md)
   returns a parameter’s gradient, and
   [`zl_reset()`](https://pedrobtz.github.io/zulm/reference/zl_trainer.md)
-  clears the optimiser’s state. An operation without a gradient between
-  a parameter and the loss is refused with `zulm_unsupported_backward`,
-  naming it and its call.
+  clears the optimiser’s state.
+  [`zl_tanh()`](https://pedrobtz.github.io/zulm/reference/zl-arith.md),
+  [`zl_concat()`](https://pedrobtz.github.io/zulm/reference/zl-shape.md),
+  [`zl_tri()`](https://pedrobtz.github.io/zulm/reference/zl-select.md)
+  and
+  [`zl_causal_mask()`](https://pedrobtz.github.io/zulm/reference/zl-attention.md)
+  have gradients. An operation without a gradient between a parameter
+  and the loss is refused with `zulm_unsupported_backward`, naming it
+  and its call.
 
 - [`zl_graph()`](https://pedrobtz.github.io/zulm/reference/zl_graph.md)
   and
@@ -129,14 +138,16 @@
   collect garbage when graphs and trainers no longer referenced hold
   over 128 MB, which R’s collector does not see.
 
-- The bundled ‘ggml’ carries patches for the gradients of `MEAN`, `SUB`
-  and `DIV` with broadcasting, and for gradient clipping in ‘ggml-opt’.
+- The bundled ‘ggml’ carries patches for the gradients of `SUB` and
+  `DIV` with broadcasting, and for gradient clipping in ‘ggml-opt’.
 
 - A NaN reaching
   [`zl_softmax()`](https://pedrobtz.github.io/zulm/reference/zl-attention.md)
   no longer stops R, a transposed column enters arithmetic and other
   kernels correctly, and graphs reserve memory as they grow rather than
   for the largest graph.
+  [`zl_rope()`](https://pedrobtz.github.io/zulm/reference/zl-attention.md)
+  refuses an odd head width, which ‘ggml’’s kernel would copy past.
 
 - Random numbers come from ‘zurand’:
   [`zl_seed()`](https://pedrobtz.github.io/zulm/reference/zl_seed.md)

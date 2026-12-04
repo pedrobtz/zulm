@@ -115,7 +115,7 @@ inputs <- list(
 )
 g <- zl_graph(build, p, inputs, loss = "loss")
 g
-#> <zl_graph> 105 nodes; inputs feat c(8, 64, 16), kind c(64, 16), kind_prob c(4, 64, 16), t c(1, 64, 16), y c(7, 64, 16); outputs loss; 3.6 Mb
+#> <zl_graph> 108 nodes; inputs feat c(8, 64, 16), kind c(64, 16), kind_prob c(4, 64, 16), t c(1, 64, 16), y c(7, 64, 16); outputs loss; 4.3 Mb
 ```
 
 ## Training

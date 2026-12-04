@@ -65,7 +65,8 @@ A tensor.
 `mode = "interleaved"` rotates adjacent pairs ('ggml”s default and
 Toto's convention); `mode = "half"` rotates the first half against the
 second (TimesFM, Chronos-2, most Hugging Face checkpoints). `n_dims`
-below `head_dim` rotates the leading `n_dims` only.
+below `head_dim` rotates the leading `n_dims` only. `head_dim` must be
+even.
 
 `zl_rms_norm()` divides each column by its root mean square;
 `zl_layer_norm()` subtracts the column mean first.

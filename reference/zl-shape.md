@@ -76,7 +76,7 @@ of `prod(dim)` elements from position `offset` (counting from 0) of a
 contiguous tensor. `zl_concat()` joins two tensors along `axis`,
 `zl_pad()` appends zeros after each dimension, and `zl_get_rows()`
 selects columns of a matrix (rows in 'ggml”s terms) by an integer input,
-counting from 0. `zl_concat()` and `zl_pad()` have no gradient.
+counting from 0. `zl_pad()` has no gradient.
 
 ## Examples
 

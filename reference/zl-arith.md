@@ -76,9 +76,9 @@ A tensor.
 
 ## Details
 
-`zl_cumsum()`, `zl_gelu()`, `zl_sigmoid()` and `zl_tanh()` have no
-gradient: they serve inference and sampling graphs, and training refuses
-them on a gradient path.
+`zl_cumsum()`, `zl_gelu()` and `zl_sigmoid()` have no gradient: they
+serve inference and sampling graphs, and training refuses them on a
+gradient path.
 
 ## Examples
 
