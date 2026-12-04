@@ -1075,6 +1075,31 @@ the ISA variant, because a result is reproducible only within one.
   count private; patch P12 (§9.3) adds the accessors. Without P12,
   both functions are `zulm_invalid_argument`, as `clip_norm` is
   without P7.
+- **As built in Stage 16 (2026-12-04): the trainer-state file.**
+  `zl_trainer_load()` writes the file's parameters into the trainer's
+  store, because the file holds them and a resumed trainer needs them.
+  Parameters are written in f32 whatever their type in the store and
+  rounded back into it on load, which is exact. The metadata are
+  `zulm.opt.version` (1), `zulm.opt.type`, `zulm.opt.accumulate`,
+  `zulm.opt.steps` (the `zl_step()` calls, which key in-graph draws, so
+  they must be restored as well as `ggml-opt`'s count),
+  `zulm.opt.iter` (`ggml-opt`'s count), and the settings `lr`,
+  `beta1`, `beta2`, `eps`, `weight_decay` and `clip_norm`, which are
+  recorded and not compared: the loading trainer's own apply, so a
+  resumed run may change its learning rate. `zl_load()` of such a file
+  (one with `zulm.opt.version`) returns its parameters and leaves the
+  moments out, so the file is also a checkpoint for inference. A
+  parameter name longer than 52 bytes, or starting with `zulm.opt.m.`
+  or `zulm.opt.v.`, is `zulm_invalid_argument` for both functions: a
+  moment's name must fit ggml's 63 bytes and must not collide with a
+  parameter. A file whose parameter names, optimiser or `accumulate`
+  differ is `zulm_invalid_argument`, one whose dimensions differ
+  `zulm_shape_error`, and one that is not a trainer-state file or lacks
+  a moment `zulm_file_error`; the file is read and every check made
+  before anything is copied, so a refused load leaves the trainer as
+  it was. A load, like a save, is refused inside an accumulation period.
+  `zl_reset()` does not restart `ggml-opt`'s period counter, so zulm
+  mirrors that counter rather than deriving it from the step count.
 
 ### 6.7 Threads and interruption
 
@@ -1901,6 +1926,14 @@ channels past `n_dims` in pairs, so it read and wrote one element past
 a row whose first dimension is odd. The code is the same at `v0.26.0`.
 `zl_rope()` now refuses an odd head width with `zulm_shape_error`. P2, P7, P8 and P10 stay: ggml#1661,
 #1662 and #1663 are open.
+
+**Status, Stage 16 (2026-12-04).** P12 is vendored with P2, P7, P8 and
+P10, and its upstream issue is
+[ggml#1716](https://github.com/ggml-org/ggml/issues/1716). The
+accessors find a parameter's moments by its index in the forward graph,
+as `ggml_opt_build()` allocates them. Exact resumption needs nothing
+else from `ggml-opt`: between updates its gradient accumulators are
+cleared at the start of the next period.
 
 **Status, re-plan (2026-12-04).** Upstream `v1.0.0` fixed `MEAN`
 backward (P1), and `v1.1.0` reads both GGUF types into an `int32_t`
@@ -2764,6 +2797,7 @@ job that holds it:
 | 10 | zutsfm's `zulm-runtime` branch, `parity-zulm` job, against zulm's `main` | met |
 | 11 | `test-decode.R`, `test-safetensors.R`, `test-fixtures.R` (f16 band); `measure` (§12 inference targets, misses recorded) | met |
 | 12 | `tools/acceptance/arrow-duckdb.R` in the `acceptance` workflow | met |
+| 13 | `test-train.R` (the §1.1 model at a small size: AdamW and SGD, `accumulate` 1 and 4, one and two threads), `test-acceptance.R` (full size, AdamW, one and two threads) in the `acceptance` workflow; added in Stage 16 | met |
 
 ## 16. Decisions
 
