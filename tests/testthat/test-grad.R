@@ -137,6 +137,9 @@ test_that("attention pieces and norms have gradients", {
              list(s = s), list(m = c(5, 4)), list(m = mask))
   sq <- rand_array(c(4, 4, 2))
   grad_check(function(x, p) zl_softmax(zl_causal_mask(zl_param_tensor(p, "s"))), list(s = sq))
+  # non-square scores are split and joined with CONCAT
+  grad_check(function(x, p) zl_softmax(zl_causal_mask(zl_param_tensor(p, "s"))), list(s = rand_array(c(5, 3, 2))))
+  grad_check(function(x, p) zl_softmax(zl_causal_mask(zl_param_tensor(p, "s"))), list(s = rand_array(c(3, 5, 2))))
   # TRI has a backward pass from ggml 1.0.0
   grad_check(function(x, p) zl_tri(zl_param_tensor(p, "s")), list(s = sq))
   q <- rand_array(c(8, 2, 3, 1))

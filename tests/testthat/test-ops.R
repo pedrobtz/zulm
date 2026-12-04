@@ -262,6 +262,16 @@ test_that("causal_mask hides every key after its query", {
   want <- x
   want[lower.tri(want[, , 1])] <- -Inf # recycled over the third dimension
   expect_identical(out$output, want)
+  # TRI takes square matrices only: more keys than queries, more queries
+  # than keys, and a single column
+  for (d in list(c(5, 3, 2), c(3, 5, 2), c(4, 1), c(1, 4))) {
+    x <- rand_array(d)
+    out <- run_graph(function(x) zl_causal_mask(x$x), list(x = d), list(x = x))
+    want <- array(x, d)
+    keep <- row(matrix(0, d[1], d[2])) <= col(matrix(0, d[1], d[2]))
+    want[!keep] <- -Inf
+    expect_identical(out$output, if (length(d) == 2L) as.matrix(want) else want, label = paste(d, collapse = "x"))
+  }
 })
 
 test_that("rope matches both conventions at full and partial n_dims", {
