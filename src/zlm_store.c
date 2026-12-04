@@ -806,8 +806,10 @@ static void gguf_finalize(SEXP x) {
 
 #if defined(_WIN32)
 #define zlm_fseek _fseeki64
+#define zlm_ftell _ftelli64
 #else
 #define zlm_fseek fseeko
+#define zlm_ftell ftello
 #endif
 
 /* zl_load(): a new store with every tensor of a GGUF file widened to f32
@@ -868,6 +870,26 @@ SEXP zlm_store_load(SEXP path, SEXP max_bytes, SEXP keep_types) {
     ranks[i] = rank;
     types[i] = keep ? tp : GGML_TYPE_F32;
   }
+  size_t data_off = gguf_get_data_offset(g);
+  /* every tensor's data lies inside the file, checked before the store is
+     allocated: a short file must not make zl_load() reserve what its
+     header claims (a fuzz finding of the files target) */
+  if (n > 0) {
+    FILE *fs = ggml_fopen(fname, "rb");
+    if (fs == NULL) {
+      file_error("Could not open '%s': %s", fname, "fopen failed");
+    }
+    double fsize = zlm_fseek(fs, 0, SEEK_END) == 0 ? (double) zlm_ftell(fs) : -1.0;
+    fclose(fs);
+    int outside = fsize < 0;
+    for (int64_t i = 0; i < n && !outside; i++) {
+      double end = (double) data_off + (double) gguf_get_tensor_offset(g, i) + (double) gguf_get_tensor_size(g, i);
+      outside = end > fsize;
+    }
+    if (outside) {
+      file_error("'%s' %s", fname, "is truncated: a tensor's data could not be read.");
+    }
+  }
   zlm_store *s = (zlm_store *) calloc(1, sizeof *s);
   if (s == NULL) {
     zlm_raise("zulm_memory_error", R_NilValue, "Out of memory creating a parameter store.");
@@ -880,7 +902,6 @@ SEXP zlm_store_load(SEXP path, SEXP max_bytes, SEXP keep_types) {
   if (n > 0 && f == NULL) {
     file_error("Could not open '%s': %s", fname, "fopen failed");
   }
-  size_t data_off = gguf_get_data_offset(g);
   int bad = 0;
   void *tmp = NULL;
   size_t tmp_cap = 0;

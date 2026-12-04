@@ -66,8 +66,8 @@ contiguous (operations do it themselves when they need to);
 (counting from 0) of a contiguous tensor. \code{zl_concat()} joins two
 tensors along \code{axis}, \code{zl_pad()} appends zeros after each dimension,
 and \code{zl_get_rows()} selects columns of a matrix (rows in 'ggml''s
-terms) by an integer input, counting from 0. \code{zl_concat()} and
-\code{zl_pad()} have no gradient.
+terms) by an integer input, counting from 0. \code{zl_pad()} has no
+gradient.
 }
 \examples{
 p <- zl_params()

@@ -21,3 +21,24 @@ test_that("ggml never qualifies the stdio names zlm_compat.h redirects", {
   hits <- unlist(lapply(files, function(f) grep(pattern, readLines(f, warn = FALSE), value = TRUE, perl = TRUE)))
   expect_length(hits, 0L)
 })
+
+test_that("the build carries exactly patches P2, P7, P8 and P10 on v1.2.0", {
+  # P1, P9 and P11 are upstream from ggml 1.0.0 and 1.2.0 (design §9.3)
+  info <- zulm_info()
+  expect_identical(info$ggml_version, "1.2.0")
+  expect_identical(info$ggml_patches, c(
+    "p02-sub-div-broadcast-backward.patch",
+    "p07-opt-global-norm-clipping.patch",
+    "p08-c23-static-assert.patch",
+    "p10-function-pointer-types.patch"
+  ))
+  tree <- ggml_tree()
+  skip_if(!nzchar(tree), "source tree not available")
+  version <- readLines(file.path(tree, "VERSION"), warn = FALSE)
+  expect_identical(grep("^tag: ", version, value = TRUE), "tag: v1.2.0")
+  expect_identical(
+    sub("^patch: ", "", grep("^patch: ", version, value = TRUE)),
+    info$ggml_patches
+  )
+  expect_identical(sub("^commit: ", "", grep("^commit: ", version, value = TRUE)), info$ggml_commit)
+})

@@ -2,7 +2,7 @@ test_that("a variant the CPU supports is loaded", {
   info <- zulm_info()
   expect_true(info$variant %in% info$variants_usable)
   expect_true(info$variant %in% info$variants_installed)
-  expect_identical(info$ggml_version, "0.26.0")
+  expect_identical(info$ggml_version, "1.2.0")
   expect_match(info$ggml_commit, "^[0-9a-f]{40}$")
 })
 

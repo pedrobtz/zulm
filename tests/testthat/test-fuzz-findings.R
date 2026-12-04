@@ -116,3 +116,95 @@ test_that("a half-precision product cannot carry a gradient to its second operan
   out <- zl_forward(g, list(a = matrix(1, 4, 2)))$loss
   expect_identical(out, 24)
 })
+
+test_that("a metadata type outside GGUF's range is zulm_file_error", {
+  # was patch P11 until ggml 1.2.0, which reads the type into an int32_t:
+  # loading such a value into a gguf_type was undefined behaviour
+  p <- zl_params()
+  zl_param(p, "w", 2)
+  path <- withr::local_tempfile(fileext = ".gguf")
+  zl_save(p, path, metadata = list(zzzz = 1, yyyy = c(1, 2)))
+  # a key-value pair is the key, the value's type (i32), then the value;
+  # an array's type is followed by its element type (i32) and length
+  cases <- list(
+    gguf_poke(path, "zzzz", 0L, 999L),
+    gguf_poke(path, "zzzz", 0L, -1L),
+    gguf_poke(path, "yyyy", 4L, 999L),
+    gguf_poke(path, "yyyy", 4L, -1L),
+    gguf_poke(path, "yyyy", 4L, 9L), # an array of arrays
+    gguf_poke(path, "zzzz") # cut before the type
+  )
+  withr::defer(unlink(unlist(cases)))
+  expect_s3_class(zl_load(path), "zl_params")
+  for (bad in cases) expect_error(zl_load(bad), class = "zulm_file_error")
+})
+
+test_that("a tensor type outside ggml's range is zulm_file_error", {
+  # was patch P9 until ggml 1.2.0, as above for a ggml_type
+  p <- zl_params()
+  zl_param(p, "zzzz", c(2, 2))
+  path <- withr::local_tempfile(fileext = ".gguf")
+  zl_save(p, path)
+  # tensor info: the name, n_dims (u32), ne (n_dims x i64), type (i32)
+  cases <- list(
+    gguf_poke(path, "zzzz", 4L + 8L * 2L, 999L),
+    gguf_poke(path, "zzzz", 4L + 8L * 2L, -1L),
+    gguf_poke(path, "zzzz", 4L + 8L * 2L, 4L) # a removed type
+  )
+  withr::defer(unlink(unlist(cases)))
+  expect_s3_class(zl_load(path), "zl_params")
+  for (bad in cases) expect_error(zl_load(bad), class = "zulm_file_error")
+})
+
+test_that("a causal mask on non-square scores runs instead of asserting", {
+  # ggml 1.0 replaced DIAG_MASK_INF with TRI, which asserts square
+  # matrices; the fuzz target for graphs reached that assertion
+  p <- zl_params()
+  g <- zl_graph(function(x) zl_causal_mask(x$a), p, inputs = list(a = c(3, 2)))
+  out <- zl_forward(g, list(a = matrix(1, 3, 2)))$output
+  expect_identical(out, matrix(c(1, -Inf, -Inf, 1, 1, -Inf), 3, 2))
+})
+
+test_that("a GGUF header claiming more data than the file holds allocates nothing", {
+  # the files target grew to 4 GiB on a short file whose tensor fit under
+  # the memory cap: zl_load() reserved the store before reading the data
+  p <- zl_params()
+  zl_param(p, "zzzz", c(2, 2))
+  path <- withr::local_tempfile(fileext = ".gguf")
+  zl_save(p, path)
+  # ne (2 x i64) after the name and n_dims: claim 65536 x 65536 f32, 16 GiB,
+  # past the default cap, so a reservation would fail as zulm_memory_error
+  big <- gguf_poke(path, "zzzz", 4L, 65536L)
+  bigger <- gguf_poke(big, "zzzz", 12L, 65536L)
+  withr::defer(unlink(c(big, bigger)))
+  expect_error(zl_load(bigger), class = "zulm_file_error")
+  # the file ends with the 16 bytes of data and 16 of alignment padding:
+  # cutting into the padding loads, cutting into the data is refused
+  bytes <- readBin(path, "raw", file.size(path))
+  cut <- function(k) {
+    out <- tempfile(fileext = ".gguf")
+    writeBin(bytes[seq_len(length(bytes) - k)], out)
+    out
+  }
+  cuts <- lapply(c(15L, 16L, 17L), cut)
+  withr::defer(unlink(unlist(cuts)))
+  expect_identical(zl_param_get(zl_load(cuts[[1]]), "zzzz"), zl_param_get(p, "zzzz"))
+  expect_identical(zl_param_get(zl_load(cuts[[2]]), "zzzz"), zl_param_get(p, "zzzz"))
+  expect_error(zl_load(cuts[[3]]), class = "zulm_file_error")
+})
+
+test_that("rope refuses an odd head width instead of copying past it", {
+  # ggml's kernel copies the channels past n_dims in pairs: with an odd
+  # first dimension it read and wrote one element past each row (ASan)
+  p <- zl_params()
+  run <- function(d, n_dims) {
+    zl_graph(function(x) zl_rope(x$a, x$i, n_dims), p, inputs = list(a = d, i = zl_int(d[3])))
+  }
+  expect_error(run(c(5, 2, 3), 4), class = "zulm_shape_error")
+  expect_error(run(c(3, 1, 2), 2), class = "zulm_shape_error")
+  # an even width with a partial rotation still builds and copies the rest
+  g <- run(c(6, 1, 2), 4)
+  x <- array(seq_len(12), c(6, 1, 2))
+  out <- zl_forward(g, list(a = x, i = c(0L, 0L)))$output
+  expect_identical(out, x + 0)
+})

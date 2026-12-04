@@ -91,9 +91,9 @@ zlm_check_num <- function(x, what) {
 #' `zl_mean_rows()` reduce the first dimension to 1; `zl_cumsum()` takes
 #' cumulative sums along it. The others apply elementwise.
 #'
-#' `zl_cumsum()`, `zl_gelu()`, `zl_sigmoid()` and `zl_tanh()` have no
-#' gradient: they serve inference and sampling graphs, and training refuses
-#' them on a gradient path.
+#' `zl_cumsum()`, `zl_gelu()` and `zl_sigmoid()` have no gradient: they
+#' serve inference and sampling graphs, and training refuses them on a
+#' gradient path.
 #'
 #' @param x A tensor.
 #' @param s A number.
@@ -265,8 +265,8 @@ zl_swiglu <- function(gate, up) {
 #' (counting from 0) of a contiguous tensor. `zl_concat()` joins two
 #' tensors along `axis`, `zl_pad()` appends zeros after each dimension,
 #' and `zl_get_rows()` selects columns of a matrix (rows in 'ggml''s
-#' terms) by an integer input, counting from 0. `zl_concat()` and
-#' `zl_pad()` have no gradient.
+#' terms) by an integer input, counting from 0. `zl_pad()` has no
+#' gradient.
 #'
 #' @param a,b,x Tensors.
 #' @param dim New dimensions: one to four positive whole numbers.
@@ -387,7 +387,7 @@ zl_get_rows <- function(x, idx) {
 #' `zl_where(mask, a, b)` is `mask * a + (1 - mask) * b` for a mask of 0s
 #' and 1s. `zl_clamp()` limits values to `[lo, hi]`. `zl_tri()` keeps one
 #' triangle of each matrix, as [lower.tri()] and [upper.tri()] select it,
-#' and sets the rest to zero. `zl_clamp()` and `zl_tri()` have no gradient.
+#' and sets the rest to zero. `zl_clamp()` has no gradient.
 #'
 #' @param mask,a,b,x Tensors.
 #' @param lo,hi Numbers.
@@ -454,7 +454,7 @@ zl_tri <- function(x, type = c("lower", "upper", "lower_strict", "upper_strict")
 #' adjacent pairs ('ggml''s default and Toto's convention); `mode =
 #' "half"` rotates the first half against the second (TimesFM, Chronos-2,
 #' most Hugging Face checkpoints). `n_dims` below `head_dim` rotates the
-#' leading `n_dims` only.
+#' leading `n_dims` only. `head_dim` must be even.
 #'
 #' `zl_rms_norm()` divides each column by its root mean square;
 #' `zl_layer_norm()` subtracts the column mean first.

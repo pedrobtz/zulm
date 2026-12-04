@@ -123,12 +123,9 @@ test_that("operations without a gradient are refused before ggml sees them", {
   }
   err <- refuse(function(w) zl_gelu(w), "GELU")
   expect_identical(err$call[[1]], quote(zl_gelu))
-  refuse(function(w) zl_tanh(w), "TANH")
   refuse(function(w) zl_sigmoid(w), "SIGMOID")
   refuse(function(w) zl_clamp(w, -1, 1), "CLAMP")
   refuse(function(w) zl_cumsum(w), "CUMSUM")
-  refuse(function(w) zl_reshape(zl_tri(zl_reshape(w, c(2, 2, 3))), c(4, 3)), "TRI")
-  refuse(function(w) zl_view(zl_concat(w, w, 1), c(4, 3)), "CONCAT")
   refuse(function(w) zl_view(zl_pad(w, 1), c(4, 3)), "PAD")
   refuse(function(w) zl_cast(zl_cast(w, "f16"), "f32"), "CPY")
 })
@@ -175,13 +172,9 @@ test_that("trainer arguments are checked", {
   expect_output(print(zl_adamw()), "AdamW")
 })
 
-test_that("patches P1, P2 and P7 are vendored, and their cases train", {
-  expect_true(all(c(
-    "p01-mean-backward-accumulates.patch", "p02-sub-div-broadcast-backward.patch",
-    "p07-opt-global-norm-clipping.patch", "p08-c23-static-assert.patch",
-    "p09-gguf-type-range.patch", "p10-function-pointer-types.patch",
-    "p11-gguf-key-type-range.patch"
-  ) %in% zulm_info()$ggml_patches))
+test_that("the P1 and P2 cases train", {
+  # P1 (MEAN backward) is upstream from ggml 1.0.0; its case still trains.
+  # test-vendor.R pins the patch set.
   withr::local_seed(55)
   # P1: ggml_mean() whose input has a second consumer (a LayerNorm written
   # with ggml_mean aborted in ggml_opt_init before the patch)

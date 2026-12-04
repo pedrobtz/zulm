@@ -73,7 +73,7 @@ typedef struct zulm_store zulm_store; /* opaque */
 
 typedef struct zulm_api {
     size_t struct_size;
-    /* the vendored ggml and zulm's patches, as "0.26.0+p1,p2" */
+    /* the vendored ggml and zulm's patches, as "1.2.0+p2,p7,p8,p10" */
     const char *(*ggml_version)(void);
     /* the calling thread's last failure */
     const char *(*message)(void);

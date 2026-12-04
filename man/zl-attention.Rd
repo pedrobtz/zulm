@@ -53,7 +53,7 @@ at or before it.
 (an input declared with \code{\link[=zl_int]{zl_int()}}). \code{mode = "interleaved"} rotates
 adjacent pairs ('ggml''s default and Toto's convention); \code{mode = "half"} rotates the first half against the second (TimesFM, Chronos-2,
 most Hugging Face checkpoints). \code{n_dims} below \code{head_dim} rotates the
-leading \code{n_dims} only.
+leading \code{n_dims} only. \code{head_dim} must be even.
 
 \code{zl_rms_norm()} divides each column by its root mean square;
 \code{zl_layer_norm()} subtracts the column mean first.

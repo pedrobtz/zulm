@@ -254,11 +254,24 @@ test_that("softmax matches R with masks of every broadcast shape", {
 })
 
 test_that("causal_mask hides every key after its query", {
-  x <- matrix(1, 4, 4)
-  out <- run_graph(function(x) zl_causal_mask(x$x), list(x = c(4, 4)), list(x = x))
+  # built from TRI since ggml 1.0.0 removed DIAG_MASK_INF: the base-R
+  # lower triangle (key after query) becomes -Inf, the rest is kept
+  withr::local_seed(21)
+  x <- rand_array(c(4, 4, 3))
+  out <- run_graph(function(x) zl_causal_mask(x$x), list(x = c(4, 4, 3)), list(x = x))
   want <- x
-  want[row(want) > col(want)] <- -Inf
+  want[lower.tri(want[, , 1])] <- -Inf # recycled over the third dimension
   expect_identical(out$output, want)
+  # TRI takes square matrices only: more keys than queries, more queries
+  # than keys, and a single column
+  for (d in list(c(5, 3, 2), c(3, 5, 2), c(4, 1), c(1, 4))) {
+    x <- rand_array(d)
+    out <- run_graph(function(x) zl_causal_mask(x$x), list(x = d), list(x = x))
+    want <- array(x, d)
+    keep <- row(matrix(0, d[1], d[2])) <= col(matrix(0, d[1], d[2]))
+    want[!keep] <- -Inf
+    expect_identical(out$output, if (length(d) == 2L) as.matrix(want) else want, label = paste(d, collapse = "x"))
+  }
 })
 
 test_that("rope matches both conventions at full and partial n_dims", {

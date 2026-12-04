@@ -85,9 +85,9 @@ in 'ggml'. A number on either side is a scale or an added constant.
 cumulative sums along it. The others apply elementwise.
 }
 \details{
-\code{zl_cumsum()}, \code{zl_gelu()}, \code{zl_sigmoid()} and \code{zl_tanh()} have no
-gradient: they serve inference and sampling graphs, and training refuses
-them on a gradient path.
+\code{zl_cumsum()}, \code{zl_gelu()} and \code{zl_sigmoid()} have no gradient: they
+serve inference and sampling graphs, and training refuses them on a
+gradient path.
 }
 \examples{
 p <- zl_params()

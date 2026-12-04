@@ -48,7 +48,7 @@ CI column shows `—`.
 | 12 | [The C table and the zutsfm proof](#stage-12--the-c-table-and-the-zutsfm-proof) | — | [#14](https://github.com/pedrobtz/zulm/issues/14) | [#33](https://github.com/pedrobtz/zulm/pull/33), [#34](https://github.com/pedrobtz/zulm/pull/34) | 2026-10-15 |
 | 13 | [Fuzzing, benchmarks and documentation](#stage-13--fuzzing-benchmarks-and-documentation) | — | [#15](https://github.com/pedrobtz/zulm/issues/15) | [#34](https://github.com/pedrobtz/zulm/pull/34) | 2026-10-15 |
 | 14 | [v0.1.0 readiness](#stage-14--v010-readiness) | — | [#16](https://github.com/pedrobtz/zulm/issues/16) | [#36](https://github.com/pedrobtz/zulm/pull/36) | 2026-10-16 |
-| 15 | [ggml v1.2.0](#stage-15--ggml-v120) | full | [#44](https://github.com/pedrobtz/zulm/issues/44) | | |
+| 15 | [ggml v1.2.0](#stage-15--ggml-v120) | full | [#44](https://github.com/pedrobtz/zulm/issues/44) | [#51](https://github.com/pedrobtz/zulm/pull/51) | 2026-12-04 |
 | 16 | [Optimiser state and exact resumption](#stage-16--optimiser-state-and-exact-resumption) | full | [#45](https://github.com/pedrobtz/zulm/issues/45) | | |
 | 17 | [Assurance](#stage-17--assurance) | quick | [#46](https://github.com/pedrobtz/zulm/issues/46) | | |
 | 18 | [Full CI](#stage-18--full-ci) | full | [#47](https://github.com/pedrobtz/zulm/issues/47) | | |
@@ -809,6 +809,15 @@ P10), and `tanh` and `concat` are trainable.
 - A full-profile run (`full-ci`) is green on the pull request.
 
 **Design.** §9, §9.3, §5.3, D43.
+
+**Notes (2026-12-04).** No exit criterion moved. `concat` trains when
+its gradient arrives with dense rows; through `zl_t()` it is refused
+with `zulm_unsupported_backward`, since upstream's backward views the
+gradient with the element size as its first stride and ggml asserts
+(design §5.3). Upstream also gained a `SIGMOID` backward by `v1.1.1`;
+this stage does not enable it, as it asks only for `tanh` and
+`concat`. The P9 and P11 regression tests moved from `test-persist.R`
+to `test-fuzz-findings.R`, where this stage's Tests line puts them.
 
 ## Stage 16 — Optimiser state and exact resumption
 

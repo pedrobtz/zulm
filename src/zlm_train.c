@@ -13,6 +13,7 @@
  * never allocates (zlm_dup.cpp).
  */
 #include <math.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -42,6 +43,7 @@ static int unary_has_backward(enum ggml_unary_op u) {
     case GGML_UNARY_OP_EXP:
     case GGML_UNARY_OP_EXPM1:
     case GGML_UNARY_OP_SOFTPLUS:
+    case GGML_UNARY_OP_TANH:
       return 1;
     default:
       return 0;
@@ -49,13 +51,12 @@ static int unary_has_backward(enum ggml_unary_op u) {
 }
 
 /* Whether ggml computes `t`'s backward pass, given which sources need a
-   gradient. Read from ggml_compute_backward() at v0.26.0 with patches P1,
-   P2 and P7 (design §9.3). */
+   gradient. Read from ggml_compute_backward() at v1.2.0 with patches P2 and
+   P7 (design §9.3). */
 static int has_backward(const struct ggml_tensor *t, const int *src_needs) {
   switch (t->op) {
     case GGML_OP_DUP:
     case GGML_OP_ADD:
-    case GGML_OP_ADD1:
     case GGML_OP_ACC:
     case GGML_OP_SUB:
     case GGML_OP_MUL:
@@ -75,13 +76,21 @@ static int has_backward(const struct ggml_tensor *t, const int *src_needs) {
     case GGML_OP_SET:
     case GGML_OP_CONT:
     case GGML_OP_RESHAPE:
-    case GGML_OP_VIEW:
     case GGML_OP_PERMUTE:
     case GGML_OP_TRANSPOSE:
-    case GGML_OP_DIAG_MASK_INF:
-    case GGML_OP_DIAG_MASK_ZERO:
+    case GGML_OP_TRI:
     case GGML_OP_ROPE:
+    case GGML_OP_CONCAT:
       return 1;
+    case GGML_OP_VIEW: {
+      /* the backward is ggml_acc(), which keeps the offset and strides in
+         int32 parameters and, from ggml 1.2.0, asserts an offset under
+         2^30 bytes */
+      size_t offset;
+      memcpy(&offset, t->op_params, sizeof offset);
+      return offset < ((size_t) 1 << 30) && t->nb[1] <= INT32_MAX && t->nb[2] <= INT32_MAX &&
+             t->nb[3] <= INT32_MAX;
+    }
     case GGML_OP_CROSS_ENTROPY_LOSS:
       /* ggml has no gradient for the labels */
       return !src_needs[1];
@@ -141,7 +150,6 @@ static int ignores_src(const struct ggml_tensor *t, int j) {
 static int passes_grad(const struct ggml_tensor *t, int j) {
   switch (t->op) {
     case GGML_OP_DUP:
-    case GGML_OP_ADD1:
     case GGML_OP_ACC:
     case GGML_OP_SUB:
       return j == 0;
@@ -158,7 +166,7 @@ static int passes_grad(const struct ggml_tensor *t, int j) {
    kernels, which assert nb[0] is the element size), 0 when none (a
    builder asserts contiguity: scale, the reshape inside cpy and cont,
    neg, mean; or a kernel does). Read from ggml_compute_backward() and the
-   CPU kernels at v0.26.0. */
+   CPU kernels at v1.2.0. */
 static int takes_noncontiguous(const struct ggml_tensor *t, const int *src_needs) {
   switch (t->op) {
     case GGML_OP_RESHAPE:
@@ -173,7 +181,6 @@ static int takes_noncontiguous(const struct ggml_tensor *t, const int *src_needs
       /* a broadcast second source's gradient is ggml_repeat_back() of
          this one, whose kernel asserts contiguous rows */
       return !src_needs[1] || ggml_are_same_shape(t->src[1], t) ? 2 : 0;
-    case GGML_OP_ADD1:
     case GGML_OP_SUB:
       /* the second source's gradient is ggml_mean(), ggml_neg() or
          ggml_repeat_back() of this one */
@@ -187,6 +194,11 @@ static int takes_noncontiguous(const struct ggml_tensor *t, const int *src_needs
     case GGML_OP_COS:
     case GGML_OP_GLU:
       return 1;
+    case GGML_OP_CONCAT:
+      /* each source's gradient is ggml_cont() of a view of this one, laid
+         out with its strides past the first: the view takes the element
+         size as the first stride */
+      return 1;
     case GGML_OP_UNARY:
       switch (ggml_get_unary_op(t)) {
         case GGML_UNARY_OP_ABS:
@@ -194,6 +206,7 @@ static int takes_noncontiguous(const struct ggml_tensor *t, const int *src_needs
         case GGML_UNARY_OP_EXP:
         case GGML_UNARY_OP_EXPM1:
         case GGML_UNARY_OP_SOFTPLUS:
+        case GGML_UNARY_OP_TANH:
           return 1;
         default:
           return 0;
