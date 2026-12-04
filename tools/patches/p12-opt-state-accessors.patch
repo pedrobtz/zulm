@@ -1,0 +1,80 @@
+From: Pedro Baltazar <pedrobtz@gmail.com>
+Subject: [PATCH P12] ggml-opt : accessors for the optimizer state
+
+Upstream pull request: (not opened yet; issue ggml#XXXX, see design §9.3)
+
+ggml-opt keeps the AdamW moments of each parameter (grad_m, grad_v) and
+the step count that the bias correction reads (iter) private, so a
+training run cannot be saved and resumed exactly: a context restored
+with the same parameters starts with zero moments and iter = 1, and the
+next updates differ from those of the uninterrupted run.
+
+Add four accessors. ggml_opt_grad_m() and ggml_opt_grad_v() return the
+moment tensors of a parameter node of the forward graph, found by its
+index in gf as ggml_opt_build() allocates them, and NULL for any other
+node, for SGD, and before the moments exist. ggml_opt_iter() and
+ggml_opt_set_iter() read and set iter, which must be at least 1. The
+moments live in the context's static buffer, so a caller reads and
+writes them with ggml_backend_tensor_get() and _set().
+
+The gradient accumulators need no accessor for a save between
+optimizer steps: with opt_period > 1, ggml_opt_alloc() clears them at
+the start of each accumulation period, and with opt_period = 1 static
+graphs keep none for the parameters.
+
+--- a/include/ggml-opt.h	2026-12-04 22:43:46
++++ b/include/ggml-opt.h	2026-12-04 22:43:46
+@@ -155,6 +155,14 @@
+ 
+     // get the gradient accumulator for a node from the forward graph
+     GGML_API struct ggml_tensor * ggml_opt_grad_acc(ggml_opt_context_t opt_ctx, struct ggml_tensor * node);
++
++    // optimizer state, for saving and restoring a context so that training resumes exactly
++    // get the AdamW first and second moments for a parameter node from the forward graph, NULL for other nodes and for SGD
++    GGML_API struct ggml_tensor * ggml_opt_grad_m(ggml_opt_context_t opt_ctx, struct ggml_tensor * node);
++    GGML_API struct ggml_tensor * ggml_opt_grad_v(ggml_opt_context_t opt_ctx, struct ggml_tensor * node);
++    // get and set the number of the next optimizer step, starting at 1, which the AdamW bias correction uses
++    GGML_API int64_t ggml_opt_iter    (ggml_opt_context_t opt_ctx);
++    GGML_API void    ggml_opt_set_iter(ggml_opt_context_t opt_ctx, int64_t iter);
+ 
+     GGML_API enum ggml_opt_optimizer_type ggml_opt_context_optimizer_type(ggml_opt_context_t); //TODO consistent naming scheme
+ 
+--- a/src/ggml-opt.cpp	2026-12-04 22:43:46
++++ b/src/ggml-opt.cpp	2026-12-04 22:43:46
+@@ -675,6 +675,36 @@
+ 
+ struct ggml_tensor * ggml_opt_grad_acc(ggml_opt_context_t opt_ctx, struct ggml_tensor * node) {
+     return ggml_graph_get_grad_acc(opt_ctx->gb_opt, node);
++}
++
++static struct ggml_tensor * ggml_opt_node_tensor(
++        ggml_opt_context_t opt_ctx, const std::vector<struct ggml_tensor *> & tensors, const struct ggml_tensor * node) {
++    if (!opt_ctx->gf || tensors.empty()) {
++        return nullptr;
++    }
++    for (int i = 0; i < opt_ctx->gf->n_nodes && i < (int) tensors.size(); ++i) {
++        if (opt_ctx->gf->nodes[i] == node) {
++            return tensors[i];
++        }
++    }
++    return nullptr;
++}
++
++struct ggml_tensor * ggml_opt_grad_m(ggml_opt_context_t opt_ctx, struct ggml_tensor * node) {
++    return ggml_opt_node_tensor(opt_ctx, opt_ctx->grad_m, node);
++}
++
++struct ggml_tensor * ggml_opt_grad_v(ggml_opt_context_t opt_ctx, struct ggml_tensor * node) {
++    return ggml_opt_node_tensor(opt_ctx, opt_ctx->grad_v, node);
++}
++
++int64_t ggml_opt_iter(ggml_opt_context_t opt_ctx) {
++    return opt_ctx->iter;
++}
++
++void ggml_opt_set_iter(ggml_opt_context_t opt_ctx, int64_t iter) {
++    GGML_ASSERT(iter >= 1);
++    opt_ctx->iter = iter;
+ }
+ 
+ // ====== Optimization Result ======

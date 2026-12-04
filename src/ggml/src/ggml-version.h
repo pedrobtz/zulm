@@ -7,4 +7,4 @@
 #define GGML_VERSION_MINOR (2)
 #define GGML_VERSION_PATCH (0)
 /* The tools/patches/ files applied, comma-separated (design §9.3). */
-#define ZULM_GGML_PATCHES "p02-sub-div-broadcast-backward.patch,p07-opt-global-norm-clipping.patch,p08-c23-static-assert.patch,p10-function-pointer-types.patch"
+#define ZULM_GGML_PATCHES "p02-sub-div-broadcast-backward.patch,p07-opt-global-norm-clipping.patch,p08-c23-static-assert.patch,p10-function-pointer-types.patch,p12-opt-state-accessors.patch"

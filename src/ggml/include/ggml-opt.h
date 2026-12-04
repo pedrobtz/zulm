@@ -156,6 +156,14 @@ extern "C" {
     // get the gradient accumulator for a node from the forward graph
     GGML_API struct ggml_tensor * ggml_opt_grad_acc(ggml_opt_context_t opt_ctx, struct ggml_tensor * node);
 
+    // optimizer state, for saving and restoring a context so that training resumes exactly
+    // get the AdamW first and second moments for a parameter node from the forward graph, NULL for other nodes and for SGD
+    GGML_API struct ggml_tensor * ggml_opt_grad_m(ggml_opt_context_t opt_ctx, struct ggml_tensor * node);
+    GGML_API struct ggml_tensor * ggml_opt_grad_v(ggml_opt_context_t opt_ctx, struct ggml_tensor * node);
+    // get and set the number of the next optimizer step, starting at 1, which the AdamW bias correction uses
+    GGML_API int64_t ggml_opt_iter    (ggml_opt_context_t opt_ctx);
+    GGML_API void    ggml_opt_set_iter(ggml_opt_context_t opt_ctx, int64_t iter);
+
     GGML_API enum ggml_opt_optimizer_type ggml_opt_context_optimizer_type(ggml_opt_context_t); //TODO consistent naming scheme
 
     GGML_API const char * ggml_opt_optimizer_name(enum ggml_opt_optimizer_type);
