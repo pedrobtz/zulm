@@ -2226,6 +2226,18 @@ step, which meets its target, and a slower product (62.4 GFLOP/s).
 On Apple M2 (`neon`, one thread) the product runs at 64 GFLOP/s and the
 step in 40 ms, within 2× of the AVX2 figures as asked.
 
+**Re-measured in Stage 15 (2026-12-04)** for the move to ggml `v1.2.0`:
+both trees installed with `R CMD INSTALL --preclean` and run on the
+same Intel Core i5-8500B (AVX2, Apple clang 17, the `avx2` variant),
+`v0.26.0` (main) against `v1.2.0`. Every 512³ product kept its bits
+(hashes `03fa359a` for `avx2`, `3e0a44ec` for `sse42` and `baseline`)
+and its speed within 5 %: 87.3 against 91.1 GFLOP/s for `avx2` at one
+thread. In `tools/run-benchmarks` only graph construction moved by more
+than 10 %, and it got faster: 40.5 to 35.0 ms per shape for twenty
+blocks (−14 %), still a miss. The §1.1 step went from 38.5 to 40.8 ms
+at one thread (+6 %), the TimesFM block from 178 to 180 ms, and the
+decode-step ratio from 1.28 to 1.24.
+
 The three misses, with what they are:
 
 - **The §1.1 step** misses by 1.7 ms. It is a training step of a small
