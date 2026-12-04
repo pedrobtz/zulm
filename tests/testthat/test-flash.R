@@ -10,7 +10,12 @@ test_that("flash attention agrees with the plain form at several shapes", {
     flash_case(8, 5, 9, 2, b = 3),                   # a batch
     flash_case(8, 6, 10, 2, dv = 4),                 # values of another width
     flash_case(8, 6, 10, 2, mask = FALSE),           # no mask
-    flash_case(8, 6, 10, 2, mask_heads = 2)          # a mask per head
+    flash_case(8, 6, 10, 2, mask_heads = 2),         # a mask per head
+    # ggml 1.2.0 asserts q's rows are a multiple of 16 bytes: a head
+    # width that is not a multiple of 4 is padded with zeros
+    flash_case(3, 6, 10, 2),
+    flash_case(5, 1, 9, 2, dv = 3),
+    flash_case(6, 4, 7, 2, hk = 1)
   )
   for (cs in cases) {
     out <- run_flash(cs)

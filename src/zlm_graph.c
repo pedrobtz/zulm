@@ -519,7 +519,15 @@ static void op_body(void *data) {
     /* a: q, b: k, c: v, d: the f32 mask, converted to the f16 the kernel
        reads; the CPU kernel accumulates in f32 at the default precision */
     struct ggml_tensor *q = cont(ctx, a);
+    struct ggml_tensor *k = cont(ctx, b);
     struct ggml_tensor *m = j->d == NULL ? NULL : cont(ctx, j->d);
+    /* ggml 1.2.0 asserts q's rows are a multiple of 16 bytes: zeros
+       appended to q's and k's rows leave every product unchanged */
+    if (q->ne[0] % 4 != 0) {
+      int extra = (int) (4 - q->ne[0] % 4);
+      q = ggml_pad(ctx, q, extra, 0, 0, 0);
+      k = ggml_pad(ctx, k, extra, 0, 0, 0);
+    }
     /* A single query takes the kernel's split-KV path, whose sums depend
        on the thread count (design §6.5, §6.9). Two copies of it keep
        every query on one thread, and the first copy is the result. */
@@ -529,7 +537,7 @@ static void op_body(void *data) {
       if (m != NULL) m = ggml_concat(ctx, m, m, 1);
     }
     if (m != NULL) m = ggml_cast(ctx, m, GGML_TYPE_F16);
-    r = ggml_flash_attn_ext(ctx, q, cont(ctx, b), cont(ctx, j->c), m, (float) j->p[0], 0.0f, 0.0f);
+    r = ggml_flash_attn_ext(ctx, q, k, cont(ctx, j->c), m, (float) j->p[0], 0.0f, 0.0f);
     if (pad) {
       /* r is c(d_v, heads, 2, batch); keep the first query */
       r = ggml_cont(ctx, ggml_view_4d(ctx, r, r->ne[0], r->ne[1], 1, r->ne[3], r->nb[1], r->nb[2], r->nb[3], 0));
