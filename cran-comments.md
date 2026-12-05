@@ -7,17 +7,17 @@
 ## Test environments
 
 `R CMD check --as-cran` through the reusable workflows of
-https://github.com/pedrobtz/r-actions, on every push to the default
-branch:
+https://github.com/pedrobtz/r-actions, in their full profile on the
+release commit:
 
-* Ubuntu (ubuntu-latest), R release with GCC and with clang, and R
-  oldrel-1.
-* Ubuntu with GCC 16 and with clang 23 (`-std=gnu23`), as CRAN's
-  r-devel Debian flavours compile.
+* Ubuntu (ubuntu-latest), R release and R oldrel-1.
+* The r-devel containers ubuntu-gcc16, ubuntu-clang and clang23
+  (`-std=gnu23`), as CRAN's r-devel Debian flavours compile.
 * macOS on arm64 (macos-latest) and on x86-64 (macos-15-intel), R
   release.
-* Windows (windows-latest), R release with Rtools.
-* Without the suggested packages installed.
+* Windows (windows-latest), R release and R devel, with Rtools.
+* Without the suggested packages installed (nosuggests), and on R
+  built `--disable-long-double` (nold), as CRAN's NOLD flavour.
 * AddressSanitizer and UndefinedBehaviorSanitizer with GCC and clang,
   valgrind, `gctorture`, rchk, LTO, GCC's `-fanalyzer`, and the
   rcnst, rlibro and vnu checks of CRAN's special flavours.
@@ -43,7 +43,7 @@ and have no single reference.
 
 ## Reverse dependencies
 
-There are no reverse dependencies on CRAN. The `zulm-runtime` branch of
-zutsfm (https://github.com/pedrobtz/zutsfm/tree/zulm-runtime) runs its
-Toto 2.0 4M parity fixtures with zulm as the tensor runtime, against
-zulm's development version, on every CI leg.
+There are no reverse dependencies on CRAN. The development version of
+zutsfm, a package that runs time-series foundation models, uses zulm as
+its tensor runtime and checks its parity fixtures against zulm's
+development version on every CI leg.
