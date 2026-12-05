@@ -197,13 +197,15 @@ about five minutes:
   `Rscript tools/smoke-tests.R` after adding tests or C entry points, and
   commit the file.
 - the fuzz targets run a minute each; rchk and the analyzers as always;
-- the sanitizers, valgrind, LTO, cran-special, coverage on pull requests
-  and the `measure` benchmarks do not run: their setup alone takes longer.
+- the sanitizers, valgrind, LTO, cran-special, coverage on pull requests,
+  `alloc-failure` and the `measure` benchmarks do not run: their setup
+  alone takes longer.
 
 The **full run** (every check on the whole suite and every variant, an
 hour of fuzzing per target, coverage, the §12 benchmarks) is dispatched with `full: true`
-on `native-checks`, `fuzz`, `coverage` and `measure`, or given to a pull
-request with the `full-ci` label. It is required before submission
+on `native-checks`, `fuzz`, `coverage` and `measure` (and
+`alloc-failure` by plain dispatch), or given to a pull request with the
+`full-ci` label. It is required before submission
 (Stage 14), and worth it for a pull request that changes how the C glue
 handles R objects; say in the pull request why. A finding is fixed in a
 follow-up pull request.
@@ -238,13 +240,19 @@ follow-up pull request.
 
 Workflows come from `pedrobtz/r-actions`, pinned to `@v1`: `r-cmd-check.yml`
 (quick on pull requests, full on `main`, full on a pull request with the
-`full-ci` label; plus an x86-64 macOS runner), `coverage.yml` and
+`full-ci` label; plus an x86-64 macOS runner and, in the full profile, a
+Windows R-devel runner), `coverage.yml` and
 `vendor.yml`, plus the pkgdown workflow. Local workflows:
 `build-flags` (fails on the non-portable-flag, pragma and compiled-code
 NOTEs and on any export besides `R_init_`), `portability` (the native
 hooks), `measure` (the §13.1 numbers, informational), `vendor`
 (re-vendors the tag and checks the generated build files) and `interop`
-(GGUF against upstream's Python package). `native-checks` calls
+(GGUF against upstream's Python package, and safetensors and trainer
+state read back). `alloc-failure` fails every allocation in turn in four
+phases (store, graph, train, files) through `tools/alloc-exercise.R`, on
+dispatch and under `full-ci` only. `assurance` holds
+`.agents/assurance.md` to the shared rules and fails on a job that isn't
+gated through `changes.yml`. `native-checks` calls
 r-actions' sanitizers, valgrind, LTO, gctorture, rchk, analyzers and
 cran-special workflows; rchk installs zurand from GitHub, and the
 analyzers report ggml's own findings apart.
