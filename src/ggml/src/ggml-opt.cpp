@@ -677,6 +677,36 @@ struct ggml_tensor * ggml_opt_grad_acc(ggml_opt_context_t opt_ctx, struct ggml_t
     return ggml_graph_get_grad_acc(opt_ctx->gb_opt, node);
 }
 
+static struct ggml_tensor * ggml_opt_node_tensor(
+        ggml_opt_context_t opt_ctx, const std::vector<struct ggml_tensor *> & tensors, const struct ggml_tensor * node) {
+    if (!opt_ctx->gf || tensors.empty()) {
+        return nullptr;
+    }
+    for (int i = 0; i < opt_ctx->gf->n_nodes && i < (int) tensors.size(); ++i) {
+        if (opt_ctx->gf->nodes[i] == node) {
+            return tensors[i];
+        }
+    }
+    return nullptr;
+}
+
+struct ggml_tensor * ggml_opt_grad_m(ggml_opt_context_t opt_ctx, struct ggml_tensor * node) {
+    return ggml_opt_node_tensor(opt_ctx, opt_ctx->grad_m, node);
+}
+
+struct ggml_tensor * ggml_opt_grad_v(ggml_opt_context_t opt_ctx, struct ggml_tensor * node) {
+    return ggml_opt_node_tensor(opt_ctx, opt_ctx->grad_v, node);
+}
+
+int64_t ggml_opt_iter(ggml_opt_context_t opt_ctx) {
+    return opt_ctx->iter;
+}
+
+void ggml_opt_set_iter(ggml_opt_context_t opt_ctx, int64_t iter) {
+    GGML_ASSERT(iter >= 1);
+    opt_ctx->iter = iter;
+}
+
 // ====== Optimization Result ======
 
 ggml_opt_result_t ggml_opt_result_init() {

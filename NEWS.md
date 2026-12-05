@@ -63,11 +63,20 @@
   loss is refused with `zulm_unsupported_backward`, naming it and its
   call.
 
+* `zl_trainer_save()` and `zl_trainer_load()` save a trainer's parameters
+  and optimiser state (AdamW's moments and the step counts) to one GGUF
+  file and restore it into a trainer built the same way. Training resumed
+  this way equals training that never stopped, bit for bit. A file whose
+  parameters, optimiser or `accumulate` differ from the trainer's, and a
+  save in the middle of an accumulation period, are refused. `zl_load()`
+  reads such a file's parameters.
+
 * `zl_graph()` and `zl_trainer()` collect garbage when graphs and trainers
   no longer referenced hold over 128 MB, which R's collector does not see.
 
 * The bundled 'ggml' carries patches for the gradients of `SUB` and `DIV`
-  with broadcasting, and for gradient clipping in 'ggml-opt'.
+  with broadcasting, for gradient clipping in 'ggml-opt', and for reading
+  and setting 'ggml-opt''s optimiser state.
 
 * A NaN reaching `zl_softmax()` no longer stops R, a transposed column
   enters arithmetic and other kernels correctly, and graphs reserve

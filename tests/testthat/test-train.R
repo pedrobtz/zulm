@@ -1,4 +1,3 @@
-
 test_that("AdamW and SGD fit a linear model", {
   withr::local_seed(50)
   d <- linear_data()
@@ -7,9 +6,15 @@ test_that("AdamW and SGD fit a linear model", {
     zl_param(p, "w", c(3, 1), init = zl_init_zeros())
     tr <- zl_trainer(linear_graph(p), opt)
     first <- zl_step(tr, d)
-    for (i in 1:300) last <- zl_step(tr, d)
+    for (i in 1:300) {
+      last <- zl_step(tr, d)
+    }
     expect_lt(last, first * 1e-3)
-    expect_equal(as.vector(zl_param_get(p, "w")), c(1, -2, 0.5), tolerance = 1e-2)
+    expect_equal(
+      as.vector(zl_param_get(p, "w")),
+      c(1, -2, 0.5),
+      tolerance = 1e-2
+    )
   }
 })
 
@@ -35,8 +40,17 @@ test_that("clip_norm scales every gradient by min(1, clip / norm)", {
   zl_param(p, "w", c(3, 1), init = zl_init_uniform(2))
   zl_param(p, "b", c(1, 1), init = zl_init_uniform(2))
   g <- zl_graph(
-    function(x) list(loss = zl_mse(zl_crossprod(zl_param_tensor(p, "w"), x$x) + zl_param_tensor(p, "b"), x$y)),
-    p, inputs = list(x = c(3, 8), y = c(1, 8)), loss = "loss"
+    function(x) {
+      list(
+        loss = zl_mse(
+          zl_crossprod(zl_param_tensor(p, "w"), x$x) + zl_param_tensor(p, "b"),
+          x$y
+        )
+      )
+    },
+    p,
+    inputs = list(x = c(3, 8), y = c(1, 8)),
+    loss = "loss"
   )
   tr <- zl_trainer(g, zl_sgd(lr = 0.1), clip_norm = 0.5)
   zulm:::zlm_write_inputs(g, d)
@@ -86,9 +100,13 @@ test_that("zl_reset() restarts AdamW from fresh state", {
     p <- zl_params()
     zl_param(p, "w", c(3, 1), init = zl_init_zeros())
     tr <- zl_trainer(linear_graph(p), zl_adamw(lr = 0.01))
-    for (i in 1:5) zl_step(tr, d)
+    for (i in 1:5) {
+      zl_step(tr, d)
+    }
     zl_param_set(p, "w", matrix(0, 3, 1))
-    if (reset) zl_reset(tr)
+    if (reset) {
+      zl_reset(tr)
+    }
     zl_step(tr, d)
     zl_param_get(p, "w")
   }
@@ -106,17 +124,33 @@ test_that("zl_reset() restarts AdamW from fresh state", {
 test_that("a non-finite loss warns", {
   p <- zl_params()
   zl_param(p, "w", 2, init = zl_init_ones())
-  g <- zl_graph(function(x) list(loss = zl_sum(zl_log(zl_param_tensor(p, "w") * x$x))), p, list(x = 2), loss = "loss")
+  g <- zl_graph(
+    function(x) list(loss = zl_sum(zl_log(zl_param_tensor(p, "w") * x$x))),
+    p,
+    list(x = 2),
+    loss = "loss"
+  )
   tr <- zl_trainer(g, zl_sgd(lr = 0.1))
-  expect_warning(zl_step(tr, list(x = c(-1, -1))), class = "zulm_nonfinite_warning")
+  expect_warning(
+    zl_step(tr, list(x = c(-1, -1))),
+    class = "zulm_nonfinite_warning"
+  )
 })
 
 test_that("operations without a gradient are refused before ggml sees them", {
   p <- zl_params()
   zl_param(p, "w", c(4, 3))
   refuse <- function(f, op) {
-    g <- zl_graph(function(x) list(loss = zl_sum(f(zl_param_tensor(p, "w")) * x$x)), p, list(x = c(4, 3)), loss = "loss")
-    err <- expect_error(zl_trainer(g, zl_sgd()), class = "zulm_unsupported_backward")
+    g <- zl_graph(
+      function(x) list(loss = zl_sum(f(zl_param_tensor(p, "w")) * x$x)),
+      p,
+      list(x = c(4, 3)),
+      loss = "loss"
+    )
+    err <- expect_error(
+      zl_trainer(g, zl_sgd()),
+      class = "zulm_unsupported_backward"
+    )
     expect_match(err$op, op)
     expect_true(is.call(err$call))
     err
@@ -133,9 +167,16 @@ test_that("operations without a gradient are refused before ggml sees them", {
 test_that("a weight broadcast over b's fourth dimension is refused", {
   p <- zl_params()
   zl_param(p, "a", c(4, 3, 2))
-  g <- zl_graph(function(x) list(loss = zl_sum(zl_crossprod(zl_param_tensor(p, "a"), x$b))),
-                p, list(b = c(4, 5, 2, 3)), loss = "loss")
-  err <- expect_error(zl_trainer(g, zl_sgd()), class = "zulm_unsupported_backward")
+  g <- zl_graph(
+    function(x) list(loss = zl_sum(zl_crossprod(zl_param_tensor(p, "a"), x$b))),
+    p,
+    list(b = c(4, 5, 2, 3)),
+    loss = "loss"
+  )
+  err <- expect_error(
+    zl_trainer(g, zl_sgd()),
+    class = "zulm_unsupported_backward"
+  )
   expect_match(err$op, "MUL_MAT")
 })
 
@@ -143,9 +184,19 @@ test_that("a mask on a gradient path and half-precision parameters are refused",
   p <- zl_params()
   zl_param(p, "w", c(4, 3))
   zl_param(p, "h", c(4, 3), type = "f16")
-  g <- zl_graph(function(x) list(loss = zl_sum(zl_softmax(x$s, zl_param_tensor(p, "w")))), p, list(s = c(4, 3)), loss = "loss")
+  g <- zl_graph(
+    function(x) list(loss = zl_sum(zl_softmax(x$s, zl_param_tensor(p, "w")))),
+    p,
+    list(s = c(4, 3)),
+    loss = "loss"
+  )
   expect_error(zl_trainer(g, zl_sgd()), class = "zulm_unsupported_backward")
-  g2 <- zl_graph(function(x) list(loss = zl_sum(zl_crossprod(zl_param_tensor(p, "h"), x$x))), p, list(x = c(4, 2)), loss = "loss")
+  g2 <- zl_graph(
+    function(x) list(loss = zl_sum(zl_crossprod(zl_param_tensor(p, "h"), x$x))),
+    p,
+    list(x = c(4, 2)),
+    loss = "loss"
+  )
   expect_error(zl_trainer(g2, zl_sgd()), class = "zulm_type_error")
 })
 
@@ -154,19 +205,39 @@ test_that("trainer arguments are checked", {
   zl_param(p, "w", c(3, 1))
   g <- linear_graph(p)
   expect_error(zl_trainer(g, "adam"), class = "zulm_invalid_argument")
-  expect_error(zl_trainer(g, zl_sgd(), accumulate = 0), class = "zulm_invalid_argument")
-  expect_error(zl_trainer(g, zl_sgd(), clip_norm = -1), class = "zulm_invalid_argument")
-  expect_error(zl_trainer(zl_graph(function(x) x$a + 1, p, list(a = 2)), zl_sgd()), class = "zulm_invalid_argument")
+  expect_error(
+    zl_trainer(g, zl_sgd(), accumulate = 0),
+    class = "zulm_invalid_argument"
+  )
+  expect_error(
+    zl_trainer(g, zl_sgd(), clip_norm = -1),
+    class = "zulm_invalid_argument"
+  )
+  expect_error(
+    zl_trainer(zl_graph(function(x) x$a + 1, p, list(a = 2)), zl_sgd()),
+    class = "zulm_invalid_argument"
+  )
   expect_error(zl_adamw(lr = 0), class = "zulm_invalid_argument")
   expect_error(zl_adamw(beta1 = 1.5), class = "zulm_invalid_argument")
   expect_error(zl_sgd(weight_decay = 2), class = "zulm_invalid_argument")
   q <- zl_params()
   zl_param(q, "unused", 2)
-  gq <- zl_graph(function(x) list(loss = zl_sum(x$a)), q, list(a = 2), loss = "loss")
+  gq <- zl_graph(
+    function(x) list(loss = zl_sum(x$a)),
+    q,
+    list(a = 2),
+    loss = "loss"
+  )
   expect_error(zl_trainer(gq, zl_sgd()), class = "zulm_invalid_argument")
   tr <- zl_trainer(g, zl_sgd())
-  expect_error(zl_step(tr, list(x = matrix(0, 3, 8))), class = "zulm_invalid_argument")
-  expect_error(zl_step(tr, linear_data(), lr = -1), class = "zulm_invalid_argument")
+  expect_error(
+    zl_step(tr, list(x = matrix(0, 3, 8))),
+    class = "zulm_invalid_argument"
+  )
+  expect_error(
+    zl_step(tr, linear_data(), lr = -1),
+    class = "zulm_invalid_argument"
+  )
   expect_error(zl_grad(tr, "nope"), class = "zulm_invalid_argument")
   expect_output(print(tr), "zl_trainer")
   expect_output(print(zl_adamw()), "AdamW")
@@ -180,28 +251,45 @@ test_that("the P1 and P2 cases train", {
   # with ggml_mean aborted in ggml_opt_init before the patch)
   p <- zl_params()
   zl_param(p, "w", c(4, 3), init = zl_init_uniform(1))
-  g <- zl_graph(function(x) {
-    w <- zl_param_tensor(p, "w")
-    m <- zulm:::zlm_op("unchecked:mean", zulm:::zlm_as_tensor(w), rank = 2L)
-    list(loss = zl_sum(zl_sqr(w - m) * x$x))
-  }, p, list(x = c(4, 3)), loss = "loss")
+  g <- zl_graph(
+    function(x) {
+      w <- zl_param_tensor(p, "w")
+      m <- zulm:::zlm_op("unchecked:mean", zulm:::zlm_as_tensor(w), rank = 2L)
+      list(loss = zl_sum(zl_sqr(w - m) * x$x))
+    },
+    p,
+    list(x = c(4, 3)),
+    loss = "loss"
+  )
   tr <- zl_trainer(g, zl_sgd(lr = 0.1))
   expect_true(is.finite(zl_step(tr, list(x = matrix(1, 4, 3)))))
   # P2: a 4 x 3 minus a 1 x 3, with a gradient on the broadcast operand
   q <- zl_params()
   zl_param(q, "a", c(4, 3), init = zl_init_uniform(1))
   zl_param(q, "b", c(1, 3), init = zl_init_uniform(1))
-  g2 <- zl_graph(function(x) {
-    d <- zulm:::zlm_op("unchecked:sub_raw", zulm:::zlm_as_tensor(zl_param_tensor(q, "a")),
-                       zulm:::zlm_as_tensor(zl_param_tensor(q, "b")))
-    list(loss = zl_sum(zl_sqr(d) * x$x))
-  }, q, list(x = c(4, 3)), loss = "loss")
+  g2 <- zl_graph(
+    function(x) {
+      d <- zulm:::zlm_op(
+        "unchecked:sub_raw",
+        zulm:::zlm_as_tensor(zl_param_tensor(q, "a")),
+        zulm:::zlm_as_tensor(zl_param_tensor(q, "b"))
+      )
+      list(loss = zl_sum(zl_sqr(d) * x$x))
+    },
+    q,
+    list(x = c(4, 3)),
+    loss = "loss"
+  )
   tr2 <- zl_trainer(g2, zl_sgd(lr = 0.1))
   expect_true(is.finite(zl_step(tr2, list(x = matrix(1, 4, 3)))))
   zulm:::zlm_write_inputs(g2, list(x = matrix(1, 4, 3)))
   a <- zl_param_get(q, "a")
   b <- zl_param_get(q, "b")
-  expect_equal(as.vector(zl_grad(tr2, "b")), -2 * colSums(sweep(a, 2, b)), tolerance = 1e-5)
+  expect_equal(
+    as.vector(zl_grad(tr2, "b")),
+    -2 * colSums(sweep(a, 2, b)),
+    tolerance = 1e-5
+  )
 })
 
 test_that("a step through a transposed or permuted parameter updates the right elements", {
@@ -217,12 +305,21 @@ test_that("a step through a transposed or permuted parameter updates the right e
       use <- function(w) zl_permute(w, perm)
       wd <- c(2, 3, 2)
     }
-    g <- zl_graph(function(x) list(loss = zl_sum(use(zl_param_tensor(p, "w")) * x$x)), p, list(x = wd), loss = "loss")
+    g <- zl_graph(
+      function(x) list(loss = zl_sum(use(zl_param_tensor(p, "w")) * x$x)),
+      p,
+      list(x = wd),
+      loss = "loss"
+    )
     tr <- zl_trainer(g, zl_sgd(lr = 0.5))
     x <- rand_array(wd)
     zulm:::zlm_write_inputs(g, list(x = x))
     gr <- zl_grad(tr, "w")
-    expect_equal(gr, if (is.null(perm)) t(x) else aperm(x, perm), tolerance = 1e-6)
+    expect_equal(
+      gr,
+      if (is.null(perm)) t(x) else aperm(x, perm),
+      tolerance = 1e-6
+    )
     w0 <- zl_param_get(p, "w")
     zl_step(tr, list(x = x))
     expect_equal(zl_param_get(p, "w"), w0 - 0.5 * gr, tolerance = 1e-6)
@@ -242,13 +339,26 @@ test_that("training is bit-identical at one, two and four threads", {
     zl_param(p, "w2", c(24, 1), init = zl_init_zeros())
     zl_param_set(p, "w1", w1)
     zl_param_set(p, "w2", w2)
-    g <- zl_graph(function(x) {
-      h <- zl_silu(zl_crossprod(zl_param_tensor(p, "w1"), x$x))
-      list(loss = zl_mse(zl_crossprod(zl_param_tensor(p, "w2"), h), x$y))
-    }, p, list(x = c(16, 32), y = c(1, 32)), loss = "loss")
+    g <- zl_graph(
+      function(x) {
+        h <- zl_silu(zl_crossprod(zl_param_tensor(p, "w1"), x$x))
+        list(loss = zl_mse(zl_crossprod(zl_param_tensor(p, "w2"), h), x$y))
+      },
+      p,
+      list(x = c(16, 32), y = c(1, 32)),
+      loss = "loss"
+    )
     tr <- zl_trainer(g, zl_adamw(lr = 1e-2), clip_norm = 1)
-    losses <- vapply(1:20, function(i) zl_step(tr, list(x = x, y = y)), numeric(1))
-    list(losses = losses, w1 = zl_param_get(p, "w1"), w2 = zl_param_get(p, "w2"))
+    losses <- vapply(
+      1:20,
+      function(i) zl_step(tr, list(x = x, y = y)),
+      numeric(1)
+    )
+    list(
+      losses = losses,
+      w1 = zl_param_get(p, "w1"),
+      w2 = zl_param_get(p, "w2")
+    )
   }
   one <- run(1L)
   expect_lt(one$losses[20], one$losses[1])
@@ -261,8 +371,14 @@ test_that("unreferenced graphs and trainers are collected before memory piles up
   p <- zl_params()
   zl_param(p, "w", c(3, 3))
   make <- function() {
-    g <- zl_graph(function(x) list(loss = zl_sum(zl_crossprod(zl_param_tensor(p, "w"), x$x))),
-                  p, list(x = c(3, 2)), loss = "loss")
+    g <- zl_graph(
+      function(x) {
+        list(loss = zl_sum(zl_crossprod(zl_param_tensor(p, "w"), x$x)))
+      },
+      p,
+      list(x = c(3, 2)),
+      loss = "loss"
+    )
     zl_trainer(g, zl_sgd())
   }
   invisible(gc())
@@ -283,16 +399,238 @@ test_that("graphs grow their contexts as they need, and still name their calls",
   # contexts start small and double; 1 500 operations take several
   p <- zl_params()
   zl_param(p, "w", 3, init = zl_init_ones())
-  g <- zl_graph(function(x) {
-    h <- x$x
-    for (i in 1:1500) h <- h * 0.999 + 0.001
-    list(out = h, loss = zl_sum(zl_clamp(zl_param_tensor(p, "w") * h, -10, 10)))
-  }, p, list(x = 3), loss = "loss")
+  g <- zl_graph(
+    function(x) {
+      h <- x$x
+      for (i in 1:1500) {
+        h <- h * 0.999 + 0.001
+      }
+      list(
+        out = h,
+        loss = zl_sum(zl_clamp(zl_param_tensor(p, "w") * h, -10, 10))
+      )
+    },
+    p,
+    list(x = 3),
+    loss = "loss"
+  )
   x <- c(1, 2, 3)
   want <- x
-  for (i in 1:1500) want <- f32(f32(want * f32(0.999)) + f32(0.001))
+  for (i in 1:1500) {
+    want <- f32(f32(want * f32(0.999)) + f32(0.001))
+  }
   expect_equal(zl_forward(g, list(x = x))$out, want, tolerance = 1e-5)
   # the refused operation was made after the contexts grew
-  err <- expect_error(zl_trainer(g, zl_sgd()), class = "zulm_unsupported_backward")
+  err <- expect_error(
+    zl_trainer(g, zl_sgd()),
+    class = "zulm_unsupported_backward"
+  )
   expect_match(deparse(err$call), "zl_clamp")
+})
+
+test_that("training resumed from zl_trainer_save() equals training never interrupted (§15 criterion 13)", {
+  # one thread here; two in test-acceptance.R, as valgrind serialises the
+  # pool's threads and their barriers outlast its job (roadmap, Stage 16)
+  expect_flow_resumes(threads = 1L, size = list(dim = 16L, n = 8L, b = 2L))
+})
+
+test_that("a trainer resumed from zl_save() alone differs after one step", {
+  batches <- lapply(1:81, synth_batch, n = 8L, b = 2L)
+  size <- list(dim = 16L, n = 8L, b = 2L)
+  path <- withr::local_tempfile(fileext = ".gguf")
+  new <- function() do.call(flow_trainer, c(list(zl_adamw(lr = 1e-3)), size))
+  whole <- new()
+  flow_steps(whole$tr, batches, 1:81, 1L)
+  first <- new()
+  flow_steps(first$tr, batches, 1:80, 1L)
+  zl_save(first$p, path)
+  saved <- zl_load(path)
+  second <- new()
+  for (nm in zl_param_names(saved)) {
+    zl_param_set(second$p, nm, zl_param_get(saved, nm))
+  }
+  expect_identical(flow_params(second$p), flow_params(first$p))
+  flow_steps(second$tr, batches, 81L, 1L)
+  expect_false(identical(flow_params(second$p), flow_params(whole$p)))
+})
+
+test_that("AdamW's moments read through P12 match an R AdamW for three steps", {
+  lr <- 0.1
+  beta1 <- 0.9
+  beta2 <- 0.999
+  eps <- 1e-8
+  wd <- 0.01
+  m2 <- two_param_trainer(zl_adamw(
+    lr = lr,
+    beta1 = beta1,
+    beta2 = beta2,
+    eps = eps,
+    weight_decay = wd
+  ))
+  state <- function(name) zlm_call("zlm_trainer_opt_state", m2$tr$ptr, name)
+  expect_identical(state("w")[[3L]], 1)
+  expect_identical(state("w")[1:2], list(c(0, 0, 0), c(0, 0, 0)))
+  # the oracle: AdamW as ggml computes it, in double precision from the
+  # f32 settings ggml reads
+  lr <- f32(lr)
+  beta1 <- f32(beta1)
+  beta2 <- f32(beta2)
+  eps <- f32(eps)
+  wd <- f32(wd)
+  w <- as.vector(zl_param_get(m2$p, "w"))
+  b <- as.vector(zl_param_get(m2$p, "b"))
+  m <- list(w = 0, b = 0)
+  v <- list(w = 0, b = 0)
+  for (k in 1:3) {
+    d <- two_param_data(k)
+    r <- as.vector(crossprod(w, d$x)) + b - as.vector(d$y)
+    g <- list(w = as.vector(2 / 8 * d$x %*% r), b = 2 / 8 * sum(r))
+    b1h <- 1 / (1 - beta1^k)
+    b2h <- 1 / (1 - beta2^k)
+    for (nm in c("w", "b")) {
+      m[[nm]] <- beta1 * m[[nm]] + (1 - beta1) * g[[nm]]
+      v[[nm]] <- beta2 * v[[nm]] + (1 - beta2) * g[[nm]]^2
+    }
+    w <- w * (1 - lr * wd) - lr * (m$w * b1h) / (sqrt(v$w * b2h) + eps)
+    b <- b * (1 - lr * wd) - lr * (m$b * b1h) / (sqrt(v$b * b2h) + eps)
+    zl_step(m2$tr, d)
+    for (nm in c("w", "b")) {
+      s <- state(nm)
+      expect_equal(
+        s[[1L]],
+        m[[nm]],
+        tolerance = 1e-5,
+        label = sprintf("m of %s at step %d", nm, k)
+      )
+      expect_equal(
+        s[[2L]],
+        v[[nm]],
+        tolerance = 1e-5,
+        label = sprintf("v of %s at step %d", nm, k)
+      )
+      expect_identical(s[[3L]], k + 1)
+    }
+  }
+  # b passes near 0, so compare both on w's scale
+  expect_equal(
+    c(as.vector(zl_param_get(m2$p, "w")), zl_param_get(m2$p, "b")),
+    c(w, b),
+    tolerance = 1e-5
+  )
+  # SGD keeps no moments
+  s <- two_param_trainer(zl_sgd(lr = 0.1))
+  expect_null(zlm_call("zlm_trainer_opt_state", s$tr$ptr, "w")[[1L]])
+})
+
+test_that("zl_trainer_load() refuses a file that does not match the trainer", {
+  path <- withr::local_tempfile(fileext = ".gguf")
+  a <- two_param_trainer(zl_adamw(lr = 0.1), accumulate = 2L)
+  for (k in 1:2) {
+    zl_step(a$tr, two_param_data(k))
+  }
+  zl_trainer_save(a$tr, path)
+  # names
+  other <- two_param_trainer(
+    zl_adamw(lr = 0.1),
+    accumulate = 2L,
+    names = c("w", "bias")
+  )
+  expect_error(zl_trainer_load(other$tr, path), class = "zulm_invalid_argument")
+  # shapes
+  other <- two_param_trainer(
+    zl_adamw(lr = 0.1),
+    accumulate = 2L,
+    w_dim = c(1, 3)
+  )
+  expect_error(zl_trainer_load(other$tr, path), class = "zulm_shape_error")
+  # the optimiser
+  other <- two_param_trainer(zl_sgd(lr = 0.1), accumulate = 2L)
+  expect_error(zl_trainer_load(other$tr, path), class = "zulm_invalid_argument")
+  # accumulate
+  other <- two_param_trainer(zl_adamw(lr = 0.1), accumulate = 1L)
+  expect_error(zl_trainer_load(other$tr, path), class = "zulm_invalid_argument")
+  # a parameter the file has and the trainer's store lacks
+  other <- two_param_trainer(zl_adamw(lr = 0.1), accumulate = 2L)
+  zl_param(other$p, "extra", 2)
+  expect_error(zl_trainer_load(other$tr, path), class = "zulm_invalid_argument")
+  # the same trainer, built again, loads it
+  same <- two_param_trainer(zl_adamw(lr = 0.1), accumulate = 2L)
+  expect_identical(zl_trainer_load(same$tr, path), same$tr)
+  expect_identical(zl_param_get(same$p, "w"), zl_param_get(a$p, "w"))
+})
+
+test_that("a trainer is saved and loaded only between updates", {
+  path <- withr::local_tempfile(fileext = ".gguf")
+  a <- two_param_trainer(zl_adamw(lr = 0.1), accumulate = 4L)
+  zl_trainer_save(a$tr, path)
+  for (k in 1:3) {
+    zl_step(a$tr, two_param_data(k))
+    expect_error(zl_trainer_save(a$tr, path), class = "zulm_invalid_argument")
+    expect_error(zl_trainer_load(a$tr, path), class = "zulm_invalid_argument")
+  }
+  zl_step(a$tr, two_param_data(4))
+  expect_identical(zl_trainer_save(a$tr, path), path)
+  # zl_reset() does not restart ggml-opt's accumulation period
+  b <- two_param_trainer(zl_sgd(lr = 0.1), accumulate = 2L)
+  zl_step(b$tr, two_param_data(1))
+  zl_reset(b$tr)
+  expect_error(zl_trainer_save(b$tr, path), class = "zulm_invalid_argument")
+})
+
+test_that("trainer-state arguments and parameter names are checked", {
+  path <- withr::local_tempfile(fileext = ".gguf")
+  a <- two_param_trainer(zl_sgd(lr = 0.1))
+  expect_error(zl_trainer_save(a, path), class = "zulm_invalid_argument")
+  expect_error(
+    zl_trainer_save(a$tr, NA_character_),
+    class = "zulm_invalid_argument"
+  )
+  expect_error(
+    zl_trainer_save(a$tr, c(path, path)),
+    class = "zulm_invalid_argument"
+  )
+  expect_error(zl_trainer_load(a$tr, 1), class = "zulm_invalid_argument")
+  expect_error(
+    zl_trainer_load(a$tr, file.path(tempdir(), "no-such-file.gguf")),
+    class = "zulm_file_error"
+  )
+  expect_error(zl_trainer_load(a$tr, tempdir()), class = "zulm_file_error")
+  # a parameter file is not a trainer-state file
+  zl_save(a$p, path)
+  expect_error(zl_trainer_load(a$tr, path), class = "zulm_file_error")
+  # moment names are "zulm.opt.m." and the parameter's: 52 bytes fit
+  for (len in c(51L, 52L, 53L)) {
+    nm <- strrep("w", len)
+    t <- two_param_trainer(zl_sgd(lr = 0.1), names = c(nm, "b"))
+    if (len <= 52L) {
+      expect_identical(zl_trainer_save(t$tr, path), path)
+      expect_identical(zl_trainer_load(t$tr, path), t$tr)
+    } else {
+      expect_error(zl_trainer_save(t$tr, path), class = "zulm_invalid_argument")
+      expect_error(zl_trainer_load(t$tr, path), class = "zulm_invalid_argument")
+    }
+  }
+  t <- two_param_trainer(zl_sgd(lr = 0.1), names = c("zulm.opt.m.w", "b"))
+  expect_error(zl_trainer_save(t$tr, path), class = "zulm_invalid_argument")
+})
+
+test_that("trainer state needs patch P12", {
+  local_mocked_bindings(zlm_has_patch = function(file) FALSE)
+  path <- withr::local_tempfile(fileext = ".gguf")
+  a <- two_param_trainer(zl_sgd(lr = 0.1))
+  expect_error(zl_trainer_save(a$tr, path), class = "zulm_invalid_argument")
+  expect_error(zl_trainer_load(a$tr, path), class = "zulm_invalid_argument")
+  expect_false(file.exists(path))
+})
+
+test_that("a trainer from another variant is stale", {
+  usable <- zulm_info()$variants_usable
+  skip_if(length(usable) < 2L, "one usable variant")
+  withr::defer(zulm:::zlm_load_variant(NULL))
+  path <- withr::local_tempfile(fileext = ".gguf")
+  a <- two_param_trainer(zl_sgd(lr = 0.1))
+  zl_trainer_save(a$tr, path)
+  zulm:::zlm_load_variant(setdiff(usable, zulm_info()$variant)[[1L]])
+  expect_error(zl_trainer_save(a$tr, path), class = "zulm_stale_error")
+  expect_error(zl_trainer_load(a$tr, path), class = "zulm_stale_error")
 })

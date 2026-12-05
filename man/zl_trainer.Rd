@@ -4,7 +4,6 @@
 \alias{zl_trainer}
 \alias{zl_step}
 \alias{zl_grad}
-\alias{zl_reset}
 \title{Train a graph}
 \usage{
 zl_trainer(g, opt, accumulate = 1L, clip_norm = NULL)
@@ -12,8 +11,6 @@ zl_trainer(g, opt, accumulate = 1L, clip_norm = NULL)
 zl_step(tr, data, lr = NULL)
 
 zl_grad(tr, name)
-
-zl_reset(tr)
 }
 \arguments{
 \item{g}{A graph from \code{\link[=zl_graph]{zl_graph()}} with a \code{loss}.}
@@ -38,8 +35,7 @@ at an update.}
 \value{
 \code{zl_trainer()} returns a trainer; \code{zl_step()} the loss, a number
 (\code{NULL} when \code{data} is an iterator whose stream has ended);
-\code{zl_grad()} an array of the parameter's dimensions; \code{zl_reset()} the
-trainer, invisibly.
+\code{zl_grad()} an array of the parameter's dimensions.
 }
 \description{
 \code{zl_trainer()} prepares a graph with a \code{loss} for training with an
@@ -58,11 +54,11 @@ gradients together so that their joint L2 norm is at most \code{clip_norm}.
 
 \code{zl_grad()} returns the gradient of the loss with respect to one
 parameter, at the parameters' current values, on the inputs last written
-by \code{zl_step()} or \code{\link[=zl_forward]{zl_forward()}}. \code{zl_reset()} zeroes the optimiser's
-state (AdamW's moments and step count).
+by \code{zl_step()} or \code{\link[=zl_forward]{zl_forward()}}.
 
-An optimiser's state is not saved by \code{\link[=zl_save]{zl_save()}}, and if a step is
-interrupted the state is undefined: call \code{zl_reset()} before going on.
+\code{\link[=zl_trainer_save]{zl_trainer_save()}} saves a trainer's parameters and optimiser state,
+and \code{\link[=zl_reset]{zl_reset()}} clears the state. If a step is interrupted the state is
+undefined: call \code{zl_reset()} before going on.
 }
 \examples{
 p <- zl_params()

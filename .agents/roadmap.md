@@ -49,7 +49,7 @@ CI column shows `—`.
 | 13 | [Fuzzing, benchmarks and documentation](#stage-13--fuzzing-benchmarks-and-documentation) | — | [#15](https://github.com/pedrobtz/zulm/issues/15) | [#34](https://github.com/pedrobtz/zulm/pull/34) | 2026-10-15 |
 | 14 | [v0.1.0 readiness](#stage-14--v010-readiness) | — | [#16](https://github.com/pedrobtz/zulm/issues/16) | [#36](https://github.com/pedrobtz/zulm/pull/36) | 2026-10-16 |
 | 15 | [ggml v1.2.0](#stage-15--ggml-v120) | full | [#44](https://github.com/pedrobtz/zulm/issues/44) | [#51](https://github.com/pedrobtz/zulm/pull/51) | 2026-12-04 |
-| 16 | [Optimiser state and exact resumption](#stage-16--optimiser-state-and-exact-resumption) | full | [#45](https://github.com/pedrobtz/zulm/issues/45) | | |
+| 16 | [Optimiser state and exact resumption](#stage-16--optimiser-state-and-exact-resumption) | full | [#45](https://github.com/pedrobtz/zulm/issues/45) | [#53](https://github.com/pedrobtz/zulm/pull/53) | 2026-12-04 |
 | 17 | [Assurance](#stage-17--assurance) | quick | [#46](https://github.com/pedrobtz/zulm/issues/46) | | |
 | 18 | [Full CI](#stage-18--full-ci) | full | [#47](https://github.com/pedrobtz/zulm/issues/47) | | |
 | 19 | [v0.1.0 readiness, again](#stage-19--v010-readiness-again) | full | [#48](https://github.com/pedrobtz/zulm/issues/48) | | |
@@ -876,6 +876,14 @@ this way equals uninterrupted training bit for bit.
   dispatched step-20 gctorture run on its last commit.
 
 **Design.** §6.6, §9.3 (P12), §15 criterion 13, D42.
+
+**Deviation (2026-12-05).** The exact-resumption grid runs at one thread
+in `test-train.R` and at two in `test-acceptance.R` (the `acceptance`
+workflow), with the full-size run. At two threads in `test-train.R` it
+took the `valgrind` job past its 300-minute limit: valgrind runs the
+pool's threads one at a time, so each of the graph's per-node barriers
+waits out a time slice, and 1 600 steps of the §1.1 model hold hundreds
+of thousands of them. The tests are otherwise as listed.
 
 ## Stage 17 — Assurance
 

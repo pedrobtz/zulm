@@ -6,6 +6,7 @@ patch: p02-sub-div-broadcast-backward.patch
 patch: p07-opt-global-norm-clipping.patch
 patch: p08-c23-static-assert.patch
 patch: p10-function-pointer-types.patch
+patch: p12-opt-state-accessors.patch
 stripped: src/ggml-cpu/amx/mmq.cpp:2:#pragma GCC diagnostic ignored "-Wpedantic"
 stripped: src/ggml-cpu/amx/mmq.cpp:3:#pragma GCC diagnostic ignored "-Wunused-local-typedefs"
 stripped: src/ggml-cpu/arch/arm/repack.cpp:22:#pragma GCC diagnostic ignored "-Woverlength-strings"
@@ -20,7 +21,7 @@ d114067f9099c4a0e2bbc0625c676d4894d9cf0ea27168ee072c7de0e71bb51d  include/ggml-a
 31879e16308b7894f2156d34d0fb4fbf62e919c11799ebe656e5f9b2d2415052  include/ggml-backend.h
 bc15ba002c68685df23faae42df0d2b3d58032011f88b649021ab92485862c72  include/ggml-cpp.h
 316279e004cdeb8e6ef78599acb602bf79a8abdf897fed9fd1914808c1518c6e  include/ggml-cpu.h
-a18d3d292108e4a7554be4cc115e6818eaee4857a465957f45f6507ff1a47d4f  include/ggml-opt.h
+7f31ac5e90b1bc3cbb4dc0aed46e805b9aad5b595e83499ef9a66a8a156bb9ee  include/ggml-opt.h
 b9d78326a718c78caadb2d64663026853f3995587bbce6faf1a35baf1057cbc1  include/ggml.h
 108cb431b4e2c04e1ff1f1f21a8588a019da7d1f24ceca610d0d1ff0e24769fa  include/gguf.h
 d38c47d172c39f985fb4f4b0f5d12778294101db60da727fba4df11421aa3da0  src/ggml-alloc.c
@@ -70,11 +71,11 @@ a85bd3ff50c91cb67d14221988544664dfe5975db0811b330dc4a2f385239de4  src/ggml-cpu/t
 438716d27a30d8229ce6107ee0bd25741ed146fb4b7fdb8cf9e29cac03b3212a  src/ggml-cpu/vec.h
 32d4848b03c91888d5d18f0539eb78136df6d962e443a4bfc3dfcddc70509a3e  src/ggml-feats.h
 9458f40d86fdc40f3987402775983f511097b25d2603188d96b23c0d943bc26c  src/ggml-impl.h
-eff4de570ef4678f949c33a5d468a060e4a9016b853ac9a7bc22321212b168e6  src/ggml-opt.cpp
+896b3d9fc7c86bbef3ad98b141a99825ea43344645f53a9dac4ad29197740bb6  src/ggml-opt.cpp
 1665bffa9c0ef0e692f8799523a729879960a6aa07adaa32f9efb41f7076a3da  src/ggml-quants.c
 d8ed2c13734cbbc5016011611b6acf14905a54a7d1a3b2c6c3389164dc068418  src/ggml-quants.h
 13a18d885393722b7c9f42d4cf8575a4d41699926d656f78a867fa4fac9dad20  src/ggml-threading.cpp
 9652729043ed91482392c1aa08af5d813190d0ace2e7982d2539d28240ab8d8b  src/ggml-threading.h
-8ef3eb31e46da59c24f5a87866fa26b5e15651ed833b7b3bc54cd55cbfb8d19d  src/ggml-version.h
+8160bc3e5a3a5387b1d9560aa6151df164efe83a12626484bbce9ad9ab84b791  src/ggml-version.h
 6f129103ca8510ad01497e244e7b8632ec59d76e83211c99a447df72931d65f6  src/ggml.c
 318d8b4dd9ddb9907ea56673e11cfebbfb893e686c77ff3170f374643c54c5cc  src/gguf.cpp

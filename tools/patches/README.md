@@ -11,6 +11,7 @@ list them. Each file's header names its upstream pull request (design
 | `p07-opt-global-norm-clipping.patch` | P7 | global-norm gradient clipping in `ggml-opt` | not opened yet |
 | `p08-c23-static-assert.patch` | P8 | no `static_assert` macro under C23 | issue [ggml#1662](https://github.com/ggml-org/ggml/issues/1662) |
 | `p10-function-pointer-types.patch` | P10 | type-table functions called through their own types | issue [ggml#1661](https://github.com/ggml-org/ggml/issues/1661) |
+| `p12-opt-state-accessors.patch` | P12 | optimiser state accessors in `ggml-opt`, for exact resumption | issue [ggml#1716](https://github.com/ggml-org/ggml/issues/1716) |
 
 Each applies, in order and without an offset, to the pinned tag after
 the diagnostic pragmas are stripped; `tools/vendor-ggml` fails if one

@@ -23,7 +23,10 @@ typedef struct zlm_trainer {
   struct ggml_context *ctx_opt; /* ggml-opt's ctx_compute */
   struct ggml_opt_optimizer_params pars; /* read by ggml-opt each step */
   float base_lr;
-  double evals;
+  double evals;                 /* zl_step() calls since the start or zl_reset() */
+  int adamw;                    /* the optimiser: AdamW, or SGD */
+  int accumulate;               /* ggml-opt's opt_period */
+  int period_i;                 /* ggml-opt's opt_i: steps into the accumulation period */
   double bytes_live; /* counted in zlm_live_add() until freed */
 } zlm_trainer;
 
@@ -34,6 +37,9 @@ SEXP zlm_trainer_new(SEXP gptr, SEXP loss_h, SEXP optimizer, SEXP pars, SEXP acc
 SEXP zlm_trainer_step(SEXP tptr, SEXP lr);
 SEXP zlm_trainer_reset(SEXP tptr);
 SEXP zlm_trainer_evals(SEXP tptr);
+SEXP zlm_trainer_save(SEXP tptr, SEXP path, SEXP max_bytes);
+SEXP zlm_trainer_restore(SEXP tptr, SEXP sptr, SEXP steps, SEXP iter);
+SEXP zlm_trainer_opt_state(SEXP tptr, SEXP name);
 SEXP zlm_trainer_free_(SEXP tptr);
 
 #endif
