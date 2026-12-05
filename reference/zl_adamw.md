@@ -20,7 +20,8 @@ zl_sgd(lr = 0.01, weight_decay = 0)
 
 - beta1, beta2:
 
-  AdamW's moment decay rates, in `[0, 1]`.
+  AdamW's moment decay rates, in `[0, 1 - 2^-24]`: below 1 once rounded
+  to f32.
 
 - eps:
 

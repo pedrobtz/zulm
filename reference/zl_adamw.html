@@ -65,7 +65,8 @@ each step multiplies the parameters by <code>1 - lr * weight_decay</code>.</p>
 
 
 <dt id="arg-beta-beta-">beta1, beta2<a class="anchor" aria-label="anchor" href="#arg-beta-beta-"></a></dt>
-<dd><p>AdamW's moment decay rates, in <code>[0, 1]</code>.</p></dd>
+<dd><p>AdamW's moment decay rates, in <code>[0, 1 - 2^-24]</code>: below
+1 once rounded to f32.</p></dd>
 
 
 <dt id="arg-eps">eps<a class="anchor" aria-label="anchor" href="#arg-eps"></a></dt>

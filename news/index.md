@@ -302,3 +302,46 @@
     parameter whose first dimension was 1 (patch P7);
   - a GGUF file with an invalid metadata type was undefined behaviour in
     ‘ggml’’s reader (patch P11).
+
+- A critical review before release found, and this version fixes:
+
+  - [`zl_pad()`](https://pedrobtz.github.io/zulm/reference/zl-shape.md),
+    [`zl_crossprod()`](https://pedrobtz.github.io/zulm/reference/zl-shape.md),
+    [`zl_concat()`](https://pedrobtz.github.io/zulm/reference/zl-shape.md)
+    and the noise functions could make a tensor whose size wrapped past
+    2^64 bytes and crash in
+    [`zl_forward()`](https://pedrobtz.github.io/zulm/reference/zl_graph.md);
+    such tensors are `zulm_memory_error`
+    ([\#67](https://github.com/pedrobtz/zulm/issues/67));
+  - an input of more than 2^62 bytes under
+    `options(zulm.max_bytes = Inf)` stopped R with a ‘ggml’ assertion;
+    it is `zulm_shape_error`
+    ([\#68](https://github.com/pedrobtz/zulm/issues/68));
+  - [`zl_save_safetensors()`](https://pedrobtz.github.io/zulm/reference/zl_safetensors_read.md)
+    wrote an unreadable file when a parameter was named `__metadata__`;
+    the name is refused
+    ([\#69](https://github.com/pedrobtz/zulm/issues/69));
+  - GGUF integer metadata of -2^31 read as `NA`; it reads as a number
+    ([\#70](https://github.com/pedrobtz/zulm/issues/70));
+  - [`zl_adamw()`](https://pedrobtz.github.io/zulm/reference/zl_adamw.md)
+    accepted betas of 1, which turn every parameter into `NaN`; betas
+    must be below 1 in f32
+    ([\#71](https://github.com/pedrobtz/zulm/issues/71));
+  - GGUF error messages held control bytes
+    ([\#73](https://github.com/pedrobtz/zulm/issues/73));
+  - graphs with many constants, such as many
+    [`zl_time_embedding()`](https://pedrobtz.github.io/zulm/reference/zl-modules.md)
+    calls, failed to finish
+    ([\#74](https://github.com/pedrobtz/zulm/issues/74));
+  - safetensors dimensions past R’s integer range gave an unclassed
+    error ([\#75](https://github.com/pedrobtz/zulm/issues/75)), and a
+    0-d tensor could not fill a parameter of one value
+    ([\#76](https://github.com/pedrobtz/zulm/issues/76));
+  - GGUF tensors with empty or invalid UTF-8 names loaded; they are
+    `zulm_file_error`
+    ([\#77](https://github.com/pedrobtz/zulm/issues/77));
+  - `zl_seed(-1)` gave an unclassed error
+    ([\#78](https://github.com/pedrobtz/zulm/issues/78));
+  - the GGUF metadata key `general.alignment` reached a ‘ggml’
+    assertion; it is reserved
+    ([\#79](https://github.com/pedrobtz/zulm/issues/79)).

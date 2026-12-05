@@ -80,6 +80,24 @@
 <li>gradient clipping stopped R with a ‘ggml’ assertion on a permuted parameter whose first dimension was 1 (patch P7);</li>
 <li>a GGUF file with an invalid metadata type was undefined behaviour in ‘ggml’’s reader (patch P11).</li>
 </ul></li>
+<li>
+<p>A critical review before release found, and this version fixes:</p>
+<ul><li>
+<code><a href="../reference/zl-shape.html">zl_pad()</a></code>, <code><a href="../reference/zl-shape.html">zl_crossprod()</a></code>, <code><a href="../reference/zl-shape.html">zl_concat()</a></code> and the noise functions could make a tensor whose size wrapped past 2^64 bytes and crash in <code><a href="../reference/zl_graph.html">zl_forward()</a></code>; such tensors are <code>zulm_memory_error</code> (<a href="https://github.com/pedrobtz/zulm/issues/67" class="external-link">#67</a>);</li>
+<li>an input of more than 2^62 bytes under <code>options(zulm.max_bytes = Inf)</code> stopped R with a ‘ggml’ assertion; it is <code>zulm_shape_error</code> (<a href="https://github.com/pedrobtz/zulm/issues/68" class="external-link">#68</a>);</li>
+<li>
+<code><a href="../reference/zl_safetensors_read.html">zl_save_safetensors()</a></code> wrote an unreadable file when a parameter was named <code>__metadata__</code>; the name is refused (<a href="https://github.com/pedrobtz/zulm/issues/69" class="external-link">#69</a>);</li>
+<li>GGUF integer metadata of -2^31 read as <code>NA</code>; it reads as a number (<a href="https://github.com/pedrobtz/zulm/issues/70" class="external-link">#70</a>);</li>
+<li>
+<code><a href="../reference/zl_adamw.html">zl_adamw()</a></code> accepted betas of 1, which turn every parameter into <code>NaN</code>; betas must be below 1 in f32 (<a href="https://github.com/pedrobtz/zulm/issues/71" class="external-link">#71</a>);</li>
+<li>GGUF error messages held control bytes (<a href="https://github.com/pedrobtz/zulm/issues/73" class="external-link">#73</a>);</li>
+<li>graphs with many constants, such as many <code><a href="../reference/zl-modules.html">zl_time_embedding()</a></code> calls, failed to finish (<a href="https://github.com/pedrobtz/zulm/issues/74" class="external-link">#74</a>);</li>
+<li>safetensors dimensions past R’s integer range gave an unclassed error (<a href="https://github.com/pedrobtz/zulm/issues/75" class="external-link">#75</a>), and a 0-d tensor could not fill a parameter of one value (<a href="https://github.com/pedrobtz/zulm/issues/76" class="external-link">#76</a>);</li>
+<li>GGUF tensors with empty or invalid UTF-8 names loaded; they are <code>zulm_file_error</code> (<a href="https://github.com/pedrobtz/zulm/issues/77" class="external-link">#77</a>);</li>
+<li>
+<code>zl_seed(-1)</code> gave an unclassed error (<a href="https://github.com/pedrobtz/zulm/issues/78" class="external-link">#78</a>);</li>
+<li>the GGUF metadata key <code>general.alignment</code> reached a ‘ggml’ assertion; it is reserved (<a href="https://github.com/pedrobtz/zulm/issues/79" class="external-link">#79</a>).</li>
+</ul></li>
 </ul></div>
   </main></div>
 

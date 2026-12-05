@@ -33,7 +33,7 @@ zl_load(path, keep_types = FALSE)
 
   A named list of key-value pairs to store with the tensors: each value
   a character, integer, double or logical vector without `NA`. Keys
-  starting with `zulm.` are reserved.
+  starting with `zulm.` and the key `general.alignment` are reserved.
 
 - keep_types:
 

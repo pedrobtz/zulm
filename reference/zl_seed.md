@@ -26,8 +26,9 @@ zl_seed(seed = NULL)
 
 - seed:
 
-  `NULL` to get the key; a whole number, or a zurand `rng_key` of length
-  one, to set it.
+  `NULL` to get the key; a whole number from 0 to
+  `.Machine$integer.max`, or a zurand `rng_key` of length one, to set
+  it.
 
 ## Value
 
