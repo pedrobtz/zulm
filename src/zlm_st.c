@@ -6,6 +6,7 @@
  * bytes straight into an R array or a store tensor, converting the type;
  * writing goes the other way, the header serialised in R.
  */
+#include <errno.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -16,6 +17,7 @@
 #include "zlm_r.h"
 #include "zlm_st.h"
 #include "zlm_store.h"
+#include "zlm_alloc.h"
 
 #if defined(_WIN32)
 #define zlm_fseek _fseeki64
@@ -47,11 +49,18 @@ static size_t st_size(int code) {
   }
 }
 
-static FILE *st_open(const char *path, const char *mode) {
-  FILE *f = ggml_fopen(path, mode);
-  if (f == NULL) {
-    zlm_raise("zulm_file_error", R_NilValue, "Could not open '%s'.", path);
+/* fopen() allocates its FILE: ENOMEM is zulm_memory_error (#55). */
+static void st_open_failed(const char *what, const char *path) {
+  if (errno == ENOMEM) {
+    zlm_raise("zulm_memory_error", R_NilValue, "Out of memory opening '%s'.", path);
   }
+  zlm_raise("zulm_file_error", R_NilValue, "Could not %s '%s'.", what, path);
+}
+
+static FILE *st_open(const char *path, const char *mode) {
+  errno = 0;
+  FILE *f = ggml_fopen(path, mode);
+  if (f == NULL) st_open_failed("open", path);
   return f;
 }
 
@@ -251,10 +260,9 @@ SEXP zlm_st_write(SEXP sptr, SEXP path, SEXP header, SEXP type) {
   enum ggml_type to = zlm_type_from_string(CHAR(STRING_ELT(type, 0)));
   const char *hdr = CHAR(STRING_ELT(header, 0));
   uint64_t n = (uint64_t) strlen(hdr);
+  errno = 0;
   FILE *f = ggml_fopen(fname, "wb");
-  if (f == NULL) {
-    zlm_raise("zulm_file_error", R_NilValue, "Could not write '%s'.", fname);
-  }
+  if (f == NULL) st_open_failed("write", fname);
   unsigned char len[8];
   for (int i = 0; i < 8; i++) len[i] = (unsigned char) ((n >> (8 * i)) & 0xff);
   int ok = fwrite(len, 1, 8, f) == 8 && fwrite(hdr, 1, (size_t) n, f) == (size_t) n;

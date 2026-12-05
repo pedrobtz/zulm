@@ -11,7 +11,12 @@
  * - abort() becomes zlm_abort(), which traps: the fatal path of design
  *   §13.2 stays fatal, without linking abort;
  * - _Exit() in ggml's backtrace child (never reached: zulm always sets
- *   the abort callback) becomes zlm_abort() as well.
+ *   the abort callback) becomes zlm_abort() as well;
+ * - malloc(), calloc() and realloc() become zlm_malloc() and the like
+ *   (zlm_log.c), and _aligned_malloc() on Windows zlm_aligned_malloc(): a
+ *   NULL result calls zlm_alloc_failed(), so under a guard a failed
+ *   allocation unwinds as ZLM_STATUS_MEMORY before ggml dereferences the
+ *   NULL or asserts on it (design §13.2).
  *
  * The macros cover names ggml calls unqualified; ggml never writes std::fprintf and the like (checked by
  * tests/testthat/test-vendor.R).
@@ -23,6 +28,11 @@
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
+/* Declares malloc() again, as glibc's and Windows' do, and a later
+   inclusion would declare it under the macros below. */
+#if defined(__linux__) || defined(_WIN32)
+#include <malloc.h>
+#endif
 
 #ifdef __cplusplus
 #include <cstdio>
@@ -48,8 +58,20 @@ size_t zlm_fwrite(const void *ptr, size_t size, size_t n, FILE *stream);
 __attribute__((noreturn))
 #endif
 void zlm_abort(void);
+void *zlm_malloc(size_t n);
+void *zlm_calloc(size_t n, size_t size);
+void *zlm_realloc(void *p, size_t n);
+#if defined(_WIN32)
+void *zlm_aligned_malloc(size_t n, size_t alignment);
+#endif
 
 #ifdef __cplusplus
+}
+/* std::malloc(n) and the like, in a header included after this one */
+namespace std {
+using ::zlm_calloc;
+using ::zlm_malloc;
+using ::zlm_realloc;
 }
 #endif
 
@@ -86,5 +108,16 @@ void zlm_abort(void);
 #define fwrite(...) zlm_fwrite(__VA_ARGS__)
 #define abort() zlm_abort()
 #define _Exit(status) zlm_abort()
+
+#undef malloc
+#undef calloc
+#undef realloc
+#define malloc(...) zlm_malloc(__VA_ARGS__)
+#define calloc(...) zlm_calloc(__VA_ARGS__)
+#define realloc(...) zlm_realloc(__VA_ARGS__)
+#if defined(_WIN32)
+#undef _aligned_malloc
+#define _aligned_malloc(...) zlm_aligned_malloc(__VA_ARGS__)
+#endif
 
 #endif

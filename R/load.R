@@ -47,7 +47,9 @@ zlm_usable_variants <- function(supported, installed) {
 
 zlm_choose_variant <- function(requested, supported, installed) {
   if (!is.null(requested)) {
-    if (!is.character(requested) || length(requested) != 1L || is.na(requested)) {
+    if (
+      !is.character(requested) || length(requested) != 1L || is.na(requested)
+    ) {
       zlm_abort(
         "`options(zulm.variant =)` must be a single string.",
         "zulm_invalid_argument"
@@ -97,7 +99,10 @@ zlm_load_variant <- function(requested = NULL) {
     # A namespace reloaded in the same session finds its variants loaded
     # already; loading one again would unload it under live objects.
     dll <- getLoadedDLLs()[[paste0("zulm_", variant)]]
-    if (is.null(dll) || !identical(normalizePath(dll[["path"]]), normalizePath(path))) {
+    if (
+      is.null(dll) ||
+        !identical(normalizePath(dll[["path"]]), normalizePath(path))
+    ) {
       dll <- dyn.load(path, local = TRUE, now = TRUE)
     }
     .zlm$loaded[[variant]] <- dll
@@ -110,6 +115,7 @@ zlm_load_variant <- function(requested = NULL) {
   .zlm$routines <- getDLLRegisteredRoutines(dll)$.Call
   # the C table (design §8) is the loaded variant's
   zlm_call("zlm_api_register")
+  .zlm$build <- zlm_read_build()
   invisible(variant)
 }
 
@@ -164,8 +170,17 @@ zlm_torture_setup <- function(spec) {
     return(invisible(NULL))
   }
   v <- suppressWarnings(as.integer(strsplit(spec, ",", fixed = TRUE)[[1L]]))
-  if (length(v) < 1L || length(v) > 2L || anyNA(v) || v[[1L]] < 0L || (length(v) == 2L && v[[2L]] < 0L)) {
-    zlm_abort("ZULM_GCTORTURE must be <step> or <step>,<limit> with step and limit >= 0.", "zulm_invalid_argument")
+  if (
+    length(v) < 1L ||
+      length(v) > 2L ||
+      anyNA(v) ||
+      v[[1L]] < 0L ||
+      (length(v) == 2L && v[[2L]] < 0L)
+  ) {
+    zlm_abort(
+      "ZULM_GCTORTURE must be <step> or <step>,<limit> with step and limit >= 0.",
+      "zulm_invalid_argument"
+    )
   }
   .zlm$torture <- list(
     step = v[[1L]],

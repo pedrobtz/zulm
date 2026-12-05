@@ -16,6 +16,7 @@
 #include "ggml-cpu.h"
 #include "ggml-version.h"
 #include "zlm_glue.h"
+#include "zlm_pool.h"
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -125,6 +126,16 @@ SEXP zlm_log_pending_(void) {
   return Rf_ScalarLogical(zlm_log_pending());
 }
 
+/* For the tests (design §13.2): makes the n-th allocation zulm or ggml
+   makes from now fail, once, as the alloc-failure workflow does; -1
+   counts without failing, 0 disarms. Returns how many were counted since
+   the last call. */
+SEXP zlm_alloc_fail_(SEXP n) {
+  long made = zlm_alloc_count();
+  zlm_alloc_fail_at((long) Rf_asReal(n));
+  return Rf_ScalarReal((double) made);
+}
+
 /* Design §13.2: a construction ggml asserts on, run under the guard.
    ggml_add() asserts ggml_can_repeat(b, a); a 4 x 3 plus a 5 x 2 fails. */
 struct zlm_selftest {
@@ -139,8 +150,7 @@ static void zlm_selftest_body(void *data) {
 }
 
 SEXP zlm_engine_selftest(SEXP valid) {
-  struct ggml_init_params params = { 1 << 20, NULL, true };
-  struct zlm_selftest st = { ggml_init(params) };
+  struct zlm_selftest st = { zlm_ggml_init(1 << 20, 1) };
   if (st.ctx == NULL) {
     Rf_error("ggml_init failed");
   }
@@ -187,8 +197,7 @@ SEXP zlm_bench_mul_mat(SEXP n_, SEXP reps_, SEXP threads_) {
   }
   size_t mem = (size_t) (3 * n * n) * sizeof(float) + ggml_graph_overhead() +
                (size_t) 64 * 1024 * 1024;
-  struct ggml_init_params params = { mem, NULL, false };
-  struct ggml_context *ctx = ggml_init(params);
+  struct ggml_context *ctx = zlm_ggml_init(mem, 0);
   if (ctx == NULL) {
     Rf_error("ggml_init failed");
   }

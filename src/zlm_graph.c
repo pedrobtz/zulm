@@ -34,6 +34,7 @@
 #include "zlm_r.h"
 #include "zlm_rng.h"
 #include "zlm_store.h"
+#include "zlm_alloc.h"
 
 /* build contexts: the first holds this many tensors, each next one twice
    the last, up to ZLM_CTX_MAX; an operation needs room for ZLM_CTX_SLACK */
@@ -88,6 +89,8 @@ static void graph_free(zlm_graph *g) {
   free(g->writes);
   free(g);
 }
+
+static int graph_backend(zlm_graph *g);
 
 static void graph_finalize(SEXP x) {
   graph_free((zlm_graph *) R_ExternalPtrAddr(x));
@@ -233,10 +236,8 @@ SEXP zlm_graph_new(SEXP sptr, SEXP names, SEXP dims, SEXP types, SEXP max_bytes,
   if (g->in == NULL || g->in_rank == NULL) {
     zlm_raise("zulm_memory_error", R_NilValue, "Out of memory creating a graph.");
   }
-  struct ggml_init_params pin = { (size_t) (n + 1) * ggml_tensor_overhead(), NULL, true };
-  g->ctx_in = ggml_init(pin);
-  struct ggml_init_params pc = { (size_t) ZLM_CTX_FIRST * ggml_tensor_overhead(), NULL, true };
-  g->ctx = ggml_init(pc);
+  g->ctx_in = zlm_ggml_init((size_t) (n + 1) * ggml_tensor_overhead(), 1);
+  g->ctx = zlm_ggml_init((size_t) ZLM_CTX_FIRST * ggml_tensor_overhead(), 1);
   if (g->ctx_in == NULL || g->ctx == NULL) {
     zlm_raise("zulm_memory_error", R_NilValue, "Out of memory creating a graph.");
   }
@@ -248,7 +249,7 @@ SEXP zlm_graph_new(SEXP sptr, SEXP names, SEXP dims, SEXP types, SEXP max_bytes,
     g->in_rank[i] = rank[i];
   }
   if (n > 0) {
-    g->buf_in = ggml_backend_alloc_ctx_tensors_from_buft(g->ctx_in, ggml_backend_cpu_buffer_type());
+    g->buf_in = zlm_alloc_tensors(g->ctx_in);
     if (g->buf_in == NULL) {
       zlm_raise("zulm_memory_error", R_NilValue, "Out of memory allocating the graph's inputs.");
     }
@@ -384,7 +385,7 @@ static void ensure_room(zlm_graph *g) {
   size_t tensors = 2 * (ggml_get_mem_size(g->ctx) / over);
   if (tensors > ZLM_CTX_MAX) tensors = ZLM_CTX_MAX;
   struct ggml_init_params p = { tensors * over, NULL, true };
-  struct ggml_context *next = ggml_init(p);
+  struct ggml_context *next = ggml_init(p); /* under the guard, as op_body() runs */
   if (next == NULL) GGML_ABORT("out of memory growing a graph");
   g->ctx_full[g->n_ctx_full++] = g->ctx;
   g->ctx = next;
@@ -800,8 +801,8 @@ static SEXP run_op(SEXP gptr, zlm_opjob *j, SEXP call) {
   int status = zlm_guarded(op_body, j, msg, sizeof msg);
   if (status != ZLM_STATUS_OK || j->out == NULL) {
     j->g->state = ZLM_GRAPH_FAILED;
-    zlm_raise(status == ZLM_STATUS_ENGINE ? "zulm_engine_error" : "zulm_internal_error", R_NilValue,
-              "Building %s failed: %s", j->op, msg[0] ? msg : "unknown operation");
+    zlm_raise(zlm_status_class(status), R_NilValue, "Building %s failed: %s", j->op,
+              msg[0] ? msg : "unknown operation");
   }
   record_call(j->g, gptr, call);
   return tensor_wrap(gptr, j->out);
@@ -925,12 +926,11 @@ SEXP zlm_const(SEXP gptr, SEXP values, SEXP dims) {
     g->cbuf = b;
     g->cap_const = cap;
   }
-  struct ggml_init_params ip = { 2 * ggml_tensor_overhead(), NULL, true };
-  struct ggml_context *ctx = ggml_init(ip);
+  struct ggml_context *ctx = zlm_ggml_init(2 * ggml_tensor_overhead(), 1);
   if (ctx == NULL) zlm_raise("zulm_memory_error", R_NilValue, "Out of memory.");
   struct ggml_tensor *t = ggml_new_tensor(ctx, GGML_TYPE_F32, 4, ne);
   ggml_set_name(t, "const");
-  ggml_backend_buffer_t buf = ggml_backend_alloc_ctx_tensors_from_buft(ctx, ggml_backend_cpu_buffer_type());
+  ggml_backend_buffer_t buf = zlm_alloc_tensors(ctx);
   if (buf == NULL) {
     ggml_free(ctx);
     zlm_raise("zulm_memory_error", R_NilValue, "Out of memory allocating a constant.");
@@ -958,7 +958,7 @@ static void finish_body(void *data) {
      or a parameter; the graph is sized for all of them */
   size_t size = build_tensors(g) + (size_t) g->n_in + (size_t) g->store->n + 64;
   struct ggml_init_params pg = { ggml_graph_overhead_custom(size, false), NULL, true };
-  g->ctx_graph = ggml_init(pg);
+  g->ctx_graph = ggml_init(pg); /* under the guard */
   if (g->ctx_graph == NULL) GGML_ABORT("out of memory finishing a graph");
   g->gf = ggml_new_graph_custom(g->ctx_graph, size, false);
   /* state writes first: a later read of the state goes through the
@@ -1013,10 +1013,7 @@ SEXP zlm_graph_finish(SEXP gptr, SEXP outputs) {
   /* the forward copy holds a tensor per node and leaf of gf, which has at
      most this many */
   size_t fsize = build_tensors(g) + (size_t) n + (size_t) g->n_in + (size_t) g->store->n + 64;
-  struct ggml_init_params pf = {
-    fsize * ggml_tensor_overhead() + ggml_graph_overhead_custom(fsize, false), NULL, true
-  };
-  g->ctx_fwd = ggml_init(pf);
+  g->ctx_fwd = zlm_ggml_init(fsize * ggml_tensor_overhead() + ggml_graph_overhead_custom(fsize, false), 1);
   if (g->out_fwd == NULL || g->ctx_fwd == NULL) {
     g->state = ZLM_GRAPH_FAILED;
     zlm_raise("zulm_memory_error", R_NilValue, "Out of memory finishing the graph.");
@@ -1030,7 +1027,7 @@ SEXP zlm_graph_finish(SEXP gptr, SEXP outputs) {
       int st = zlm_guarded(op_body, &j, msg, sizeof msg);
       if (st != ZLM_STATUS_OK) {
         g->state = ZLM_GRAPH_FAILED;
-        zlm_raise("zulm_engine_error", R_NilValue, "ggml rejected an output: %s", msg);
+        zlm_raise(zlm_status_class(st), R_NilValue, "ggml rejected an output: %s", msg);
       }
       g->out[i] = j.out;
     }
@@ -1038,11 +1035,11 @@ SEXP zlm_graph_finish(SEXP gptr, SEXP outputs) {
   int status = zlm_guarded(finish_body, &f, msg, sizeof msg);
   if (status != ZLM_STATUS_OK) {
     g->state = ZLM_GRAPH_FAILED;
-    zlm_raise("zulm_engine_error", R_NilValue, "ggml rejected the graph: %s", msg);
+    zlm_raise(zlm_status_class(status), R_NilValue, "ggml rejected the graph: %s", msg);
   }
   g->n_out = n;
-  g->galloc = ggml_gallocr_new(ggml_backend_cpu_buffer_type());
-  if (g->galloc == NULL || !ggml_gallocr_reserve(g->galloc, g->gf_fwd)) {
+  g->galloc = zlm_gallocr_new();
+  if (g->galloc == NULL || !zlm_gallocr_reserve(g->galloc, g->gf_fwd)) {
     g->state = ZLM_GRAPH_FAILED;
     zlm_raise("zulm_memory_error", R_NilValue, "Out of memory reserving the graph's intermediate tensors.");
   }
@@ -1052,17 +1049,14 @@ SEXP zlm_graph_finish(SEXP gptr, SEXP outputs) {
     g->state = ZLM_GRAPH_FAILED;
     zlm_raise_memory(need, g->max_bytes, "The graph");
   }
-  if (!ggml_gallocr_alloc_graph(g->galloc, g->gf_fwd)) {
+  if (!zlm_gallocr_alloc(g->galloc, g->gf_fwd)) {
     g->state = ZLM_GRAPH_FAILED;
     zlm_raise("zulm_memory_error", R_NilValue, "Out of memory allocating the graph.");
   }
-  g->backend = ggml_backend_cpu_init();
-  if (g->backend == NULL) {
+  if (!graph_backend(g)) {
     g->state = ZLM_GRAPH_FAILED;
-    zlm_raise("zulm_internal_error", R_NilValue, "ggml's CPU backend could not start.");
+    zlm_raise("zulm_memory_error", R_NilValue, "Out of memory starting ggml's CPU backend.");
   }
-  zlm_backend_register(g->backend);
-  ggml_backend_cpu_set_n_threads(g->backend, g->threads > 0 ? g->threads : 1);
   g->bytes_live = g->bytes_compute + g->bytes_inputs + (double) ggml_get_mem_size(g->ctx) +
                   (double) ggml_get_mem_size(g->ctx_fwd) + (double) ggml_get_mem_size(g->ctx_graph);
   for (int i = 0; i < g->n_ctx_full; i++) g->bytes_live += (double) ggml_get_mem_size(g->ctx_full[i]);
@@ -1079,6 +1073,21 @@ SEXP zlm_graph_abandon(SEXP gptr) {
   zlm_graph *g = zlm_graph_from(gptr);
   if (g->state == ZLM_GRAPH_BUILDING) g->state = ZLM_GRAPH_FAILED;
   return R_NilValue;
+}
+
+/* The graph's CPU backend, started when there is none: 0 when memory ran
+   out. No R calls. */
+static int graph_backend(zlm_graph *g) {
+  if (g->backend != NULL) return 1;
+  g->backend = zlm_backend_new();
+  if (g->backend == NULL) return 0;
+  if (!zlm_backend_register(g->backend)) {
+    ggml_backend_free(g->backend);
+    g->backend = NULL;
+    return 0;
+  }
+  ggml_backend_cpu_set_n_threads(g->backend, g->threads > 0 ? g->threads : 1);
+  return 1;
 }
 
 static void need_ready(zlm_graph *g) {
@@ -1211,19 +1220,48 @@ SEXP zlm_graph_output(SEXP gptr, SEXP index) {
   return R_MakeExternalPtr(g->out[Rf_asInteger(index)], R_NilValue, gptr);
 }
 
+/* Runs the graph once, without R calls: ZLM_RUN_OK, or another ZLM_RUN_*
+   code with msg set. After memory ran out during the computation the
+   backend is abandoned (zlm_backend_compute()) and the next run starts
+   another; the graph itself is unchanged. */
+int zlm_graph_run(zlm_graph *g, char *msg, size_t cap) {
+  if (!graph_backend(g)) {
+    snprintf(msg, cap, "Out of memory starting ggml's CPU backend.");
+    return ZLM_RUN_MEMORY;
+  }
+  enum ggml_status st;
+  int rc = zlm_backend_compute(g->backend, g->gf_fwd, &st);
+  if (rc == ZLM_STATUS_MEMORY) {
+    zlm_backend_abandon(g->backend);
+    g->backend = NULL;
+    snprintf(msg, cap, "Out of memory computing the graph.");
+    return ZLM_RUN_MEMORY;
+  }
+  if (rc != ZLM_STATUS_OK) {
+    snprintf(msg, cap, "ggml could not start the computation's threads.");
+    return ZLM_RUN_FAILED;
+  }
+  if (zlm_interrupted()) {
+    snprintf(msg, cap, "The computation was interrupted.");
+    return ZLM_RUN_INTERRUPT;
+  }
+  if (st != GGML_STATUS_SUCCESS) {
+    snprintf(msg, cap, "ggml failed to compute the graph (status %d).", (int) st);
+    return ZLM_RUN_FAILED;
+  }
+  return ZLM_RUN_OK;
+}
+
 /* Runs the graph once; returns the requested outputs as doubles. */
 SEXP zlm_graph_compute(SEXP gptr, SEXP which) {
   zlm_graph *g = zlm_graph_from(gptr);
   need_ready(g);
   zlm_graph_check_indices(g);
-  zlm_prepare_backend(g->backend);
-  enum ggml_status st = ggml_backend_graph_compute(g->backend, g->gf_fwd);
-  if (zlm_interrupted()) {
-    zlm_raise("zulm_interrupt", R_NilValue, "The computation was interrupted.");
-  }
-  if (st != GGML_STATUS_SUCCESS) {
-    zlm_raise("zulm_internal_error", R_NilValue, "ggml failed to compute the graph (status %d).", (int) st);
-  }
+  char msg[256];
+  int rc = zlm_graph_run(g, msg, sizeof msg);
+  if (rc == ZLM_RUN_MEMORY) zlm_raise("zulm_memory_error", R_NilValue, "%s", msg);
+  if (rc == ZLM_RUN_INTERRUPT) zlm_raise("zulm_interrupt", R_NilValue, "%s", msg);
+  if (rc != ZLM_RUN_OK) zlm_raise("zulm_internal_error", R_NilValue, "%s", msg);
   int n = (int) Rf_xlength(which);
   SEXP out = PROTECT(Rf_allocVector(VECSXP, n));
   for (int i = 0; i < n; i++) {

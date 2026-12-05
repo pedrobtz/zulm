@@ -19,31 +19,44 @@
 #' info$ggml_version
 zulm_info <- function() {
   native <- zlm_call("zlm_native_info")
-  dir <- dirname(.zlm$path)
-  build <- file.path(dir, "zulm-build.dcf")
+  build <- .zlm$build
+  c(
+    list(
+      ggml_version = native$ggml_version,
+      ggml_commit = native$ggml_commit,
+      ggml_patches = build$patches,
+      variant = .zlm$variant,
+      variants_usable = zlm_usable_variants(.zlm$supported, .zlm$installed),
+      variants_installed = .zlm$installed,
+      native_cflags = build$hooks$ZULM_CFLAGS,
+      native_cxxflags = build$hooks$ZULM_CXXFLAGS,
+      compiler = native$compiler,
+      rng_key = format(zlm_session_key()),
+      zurand_table_version = .zlm$zurand_version
+    ),
+    list(
+      cpu = native[setdiff(
+        names(native),
+        c("ggml_version", "ggml_commit", "ggml_patches", "variant", "compiler")
+      )]
+    )
+  )
+}
+
+# The install-time build record and the vendored patches, read once when a
+# variant is loaded: zl_trainer_save() and zl_trainer_load() ask for the
+# patches on every call, and R's read.dcf() and regular expressions must
+# not run there, where an allocation failure kills them (#55).
+zlm_read_build <- function() {
+  build <- file.path(dirname(.zlm$path), "zulm-build.dcf")
   hooks <- if (file.exists(build)) {
     as.list(read.dcf(build)[1L, ])
   } else {
     list(ZULM_CFLAGS = "", ZULM_CXXFLAGS = "")
   }
-  patches <- strsplit(native$ggml_patches, ",", fixed = TRUE)[[1L]]
-  c(
-    list(
-      ggml_version = native$ggml_version,
-      ggml_commit = native$ggml_commit,
-      ggml_patches = patches,
-      variant = .zlm$variant,
-      variants_usable = zlm_usable_variants(.zlm$supported, .zlm$installed),
-      variants_installed = .zlm$installed,
-      native_cflags = hooks$ZULM_CFLAGS,
-      native_cxxflags = hooks$ZULM_CXXFLAGS,
-      compiler = native$compiler,
-      rng_key = format(zlm_session_key()),
-      zurand_table_version = .zlm$zurand_version
-    ),
-    list(cpu = native[setdiff(
-      names(native),
-      c("ggml_version", "ggml_commit", "ggml_patches", "variant", "compiler")
-    )])
+  native <- zlm_call("zlm_native_info")
+  list(
+    hooks = hooks,
+    patches = strsplit(native$ggml_patches, ",", fixed = TRUE)[[1L]]
   )
 }

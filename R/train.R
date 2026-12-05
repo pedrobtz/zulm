@@ -434,7 +434,7 @@ zlm_opt_label <- function(type) if (type == "adamw") "AdamW" else "SGD"
 
 # Trainer state needs ggml patch P12 (design §6.6, §9.3), as clip_norm
 # needs P7.
-zlm_has_patch <- function(file) file %in% zulm_info()$ggml_patches
+zlm_has_patch <- function(file) file %in% .zlm$build$patches
 
 zlm_check_opt_state <- function() {
   if (!zlm_has_patch("p12-opt-state-accessors.patch")) {

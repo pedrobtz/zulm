@@ -30,6 +30,7 @@
 #include "zlm_r.h"
 #include "zlm_store.h"
 #include "zlm_train.h"
+#include "zlm_alloc.h"
 
 /* ---- the backward pre-check ------------------------------------------ */
 
@@ -244,8 +245,8 @@ static int index_of(struct ggml_tensor **v, int n, const struct ggml_tensor *t) 
 int zlm_backward_check(SEXP gptr, struct ggml_tensor *loss, int set_params) {
   zlm_graph *g = zlm_graph_from(gptr);
   size_t gsize = ZLM_GRAPH_SIZE(g);
-  struct ggml_init_params p = { ggml_graph_overhead_custom(gsize, false), NULL, true };
-  struct ggml_context *ctx = ggml_init(p);
+  struct ggml_context *ctx = zlm_ggml_init(ggml_graph_overhead_custom(gsize, false), 1);
+  if (ctx == NULL) zlm_raise("zulm_memory_error", R_NilValue, "Out of memory checking the backward pass.");
   struct ggml_cgraph *gf = ggml_new_graph_custom(ctx, gsize, false);
   ggml_build_forward_expand(gf, loss);
   int n = ggml_graph_n_nodes(gf);
@@ -253,6 +254,11 @@ int zlm_backward_check(SEXP gptr, struct ggml_tensor *loss, int set_params) {
   unsigned char *needs = (unsigned char *) calloc((size_t) (n > 0 ? n : 1), 1);
   unsigned char *gets = (unsigned char *) calloc((size_t) (n > 0 ? n : 1), 1);
   struct ggml_tensor **params = (struct ggml_tensor **) malloc((size_t) (g->store->n + 1) * sizeof *params);
+  if (nodes == NULL || needs == NULL || gets == NULL || params == NULL) {
+    free(nodes); free(needs); free(gets); free(params);
+    ggml_free(ctx);
+    zlm_raise("zulm_memory_error", R_NilValue, "Out of memory checking the backward pass.");
+  }
   int n_params = 0;
   for (int k = 0; k < n; k++) nodes[k] = ggml_graph_node(gf, k);
   /* parameters the loss uses, directly or through a view */
@@ -523,17 +529,16 @@ SEXP zlm_grad(SEXP gptr, SEXP loss_h, SEXP names, SEXP threads) {
   struct ggml_tensor *copies[ZLM_MAX_GRAD_PARAMS], *grads[ZLM_MAX_GRAD_PARAMS];
   j.param_copies = copies;
   j.grads = grads;
-  j.ctx = ggml_init(p);
+  j.ctx = zlm_ggml_init(p.mem_size, 1);
   if (j.ctx == NULL) zlm_raise("zulm_memory_error", R_NilValue, "Out of memory building gradients.");
   char msg[2048] = "";
   int st = zlm_guarded(grad_body, &j, msg, sizeof msg);
   if (st != ZLM_STATUS_OK) {
     ggml_free(j.ctx);
-    zlm_raise(st == ZLM_STATUS_ENGINE ? "zulm_engine_error" : "zulm_internal_error", R_NilValue,
-              "ggml could not build the gradients: %s", msg);
+    zlm_raise(zlm_status_class(st), R_NilValue, "ggml could not build the gradients: %s", msg);
   }
-  ggml_gallocr_t galloc = ggml_gallocr_new(ggml_backend_cpu_buffer_type());
-  if (galloc == NULL || !ggml_gallocr_reserve(galloc, j.gb)) {
+  ggml_gallocr_t galloc = zlm_gallocr_new();
+  if (galloc == NULL || !zlm_gallocr_reserve(galloc, j.gb)) {
     if (galloc) ggml_gallocr_free(galloc);
     ggml_free(j.ctx);
     zlm_raise("zulm_memory_error", R_NilValue, "Out of memory reserving the gradient graph.");
@@ -544,19 +549,39 @@ SEXP zlm_grad(SEXP gptr, SEXP loss_h, SEXP names, SEXP threads) {
     ggml_free(j.ctx);
     zlm_raise_memory(bytes, g->max_bytes, "The gradient graph");
   }
-  if (!ggml_gallocr_alloc_graph(galloc, j.gb)) {
+  if (!zlm_gallocr_alloc(galloc, j.gb)) {
     ggml_gallocr_free(galloc);
     ggml_free(j.ctx);
     zlm_raise("zulm_memory_error", R_NilValue, "Out of memory allocating the gradient graph.");
   }
   ggml_graph_reset(j.gb);
   (void) threads;
-  ggml_backend_t backend = ggml_backend_cpu_init();
-  zlm_backend_register(backend);
-  zlm_prepare_backend(backend);
-  enum ggml_status status = ggml_backend_graph_compute(backend, j.gb);
-  zlm_backend_unregister(backend);
-  ggml_backend_free(backend);
+  ggml_backend_t backend = zlm_backend_new();
+  if (backend == NULL) {
+    ggml_gallocr_free(galloc);
+    ggml_free(j.ctx);
+    zlm_raise("zulm_memory_error", R_NilValue, "Out of memory starting ggml's CPU backend.");
+  }
+  if (!zlm_backend_register(backend)) {
+    ggml_backend_free(backend);
+    ggml_gallocr_free(galloc);
+    ggml_free(j.ctx);
+    zlm_raise("zulm_memory_error", R_NilValue, "Out of memory starting ggml's CPU backend.");
+  }
+  enum ggml_status status;
+  int rc = zlm_backend_compute(backend, j.gb, &status);
+  if (rc == ZLM_STATUS_MEMORY) {
+    zlm_backend_abandon(backend);
+  } else {
+    zlm_backend_unregister(backend);
+    ggml_backend_free(backend);
+  }
+  if (rc != ZLM_STATUS_OK) {
+    ggml_gallocr_free(galloc);
+    ggml_free(j.ctx);
+    zlm_raise(zlm_status_class(rc), R_NilValue, "ggml could not compute the gradients: %s",
+              rc == ZLM_STATUS_MEMORY ? "out of memory" : "its threads did not start");
+  }
   if (zlm_interrupted()) {
     ggml_gallocr_free(galloc);
     ggml_free(j.ctx);
@@ -600,7 +625,10 @@ static void trainer_free(zlm_trainer *t) {
   if (t->opt) ggml_opt_free(t->opt);
   if (t->ctx_opt) ggml_free(t->ctx_opt);
   if (t->sched) ggml_backend_sched_free(t->sched);
-  if (t->backend) {
+  if (t->backend && t->failed) {
+    /* its work buffer may have been freed by the failed step */
+    zlm_backend_abandon(t->backend);
+  } else if (t->backend) {
     zlm_backend_unregister(t->backend);
     ggml_backend_free(t->backend);
   }
@@ -613,7 +641,12 @@ static void trainer_finalize(SEXP x) {
 }
 
 static zlm_trainer *trainer_from(SEXP x) {
-  return (zlm_trainer *) zlm_ptr(x, trainer_tag(), "trainer");
+  zlm_trainer *t = (zlm_trainer *) zlm_ptr(x, trainer_tag(), "trainer");
+  if (t->failed) {
+    zlm_raise("zulm_stale_error", R_NilValue,
+              "This trainer ran out of memory during a step and cannot be used; create another with zl_trainer().");
+  }
+  return t;
 }
 
 static struct ggml_opt_optimizer_params trainer_pars(void *ud) {
@@ -756,9 +789,8 @@ static int trainer_size_check(zlm_graph *g, struct ggml_tensor *loss, int n_para
       3 * ggml_graph_overhead_custom(j.size, true),
     NULL, true
   };
-  struct ggml_init_params p2 = { (4 * (size_t) j.size_f + 16) * ggml_tensor_overhead(), NULL, true };
-  j.ctx = ggml_init(p);
-  j.ctx2 = ggml_init(p2);
+  j.ctx = zlm_ggml_init(p.mem_size, 1);
+  j.ctx2 = zlm_ggml_init((4 * (size_t) j.size_f + 16) * ggml_tensor_overhead(), 1);
   /* gf holds the forward graph's nodes and the loss */
   j.accs = (struct ggml_tensor **) calloc(j.size_f + 1, sizeof *j.accs);
   j.mom = (struct ggml_tensor **) calloc(2 * (j.size_f + 1), sizeof *j.mom);
@@ -776,8 +808,7 @@ static int trainer_size_check(zlm_graph *g, struct ggml_tensor *loss, int n_para
   free(j.accs);
   free(j.mom);
   if (st != ZLM_STATUS_OK) {
-    zlm_raise(st == ZLM_STATUS_ENGINE ? "zulm_engine_error" : "zulm_internal_error", R_NilValue,
-              "ggml could not size the training graphs: %s", msg);
+    zlm_raise(zlm_status_class(st), R_NilValue, "ggml could not size the training graphs: %s", msg);
   }
   if (j.need > GGML_DEFAULT_GRAPH_SIZE) {
     SEXP extra = PROTECT(Rf_allocVector(VECSXP, 2));
@@ -834,15 +865,22 @@ SEXP zlm_trainer_new(SEXP gptr, SEXP loss_h, SEXP optimizer, SEXP pars, SEXP acc
   t->pars.sgd.wd = (float) pp[4];
   t->pars.clip = (float) Rf_asReal(clip);
   t->base_lr = (float) pp[0];
-  t->backend = ggml_backend_cpu_init();
-  if (t->backend == NULL) zlm_raise("zulm_internal_error", R_NilValue, "ggml's CPU backend could not start.");
-  zlm_backend_register(t->backend);
+  t->backend = zlm_backend_new();
+  if (t->backend == NULL) zlm_raise("zulm_memory_error", R_NilValue, "Out of memory starting ggml's CPU backend.");
+  if (!zlm_backend_register(t->backend)) {
+    ggml_backend_free(t->backend);
+    t->backend = NULL;
+    zlm_raise("zulm_memory_error", R_NilValue, "Out of memory starting ggml's CPU backend.");
+  }
   (void) threads;
-  zlm_prepare_backend(t->backend);
+  int rc = zlm_prepare_backend(t->backend);
+  if (rc != ZLM_STATUS_OK) {
+    zlm_raise(zlm_status_class(rc), R_NilValue, "ggml's thread pool could not start.");
+  }
   /* ggml-opt duplicates every training graph at the forward graph's size,
      GGML_DEFAULT_GRAPH_SIZE, so no graph the scheduler sees is larger; the
      scheduler's tables and its reserve for splits grow with this size */
-  t->sched = ggml_backend_sched_new(&t->backend, NULL, 1, GGML_DEFAULT_GRAPH_SIZE, false, false);
+  t->sched = zlm_sched_new(&t->backend, GGML_DEFAULT_GRAPH_SIZE);
   if (t->sched == NULL) zlm_raise("zulm_memory_error", R_NilValue, "Out of memory creating a scheduler.");
   struct opt_job j;
   j.t = t;
@@ -852,12 +890,7 @@ SEXP zlm_trainer_new(SEXP gptr, SEXP loss_h, SEXP optimizer, SEXP pars, SEXP acc
      tensors the backward pass and the optimiser add, as counted above */
   size_t n_opt = (size_t) n_compute + 16;
   if (n_opt < (size_t) 4 * GGML_DEFAULT_GRAPH_SIZE) n_opt = (size_t) 4 * GGML_DEFAULT_GRAPH_SIZE;
-  struct ggml_init_params po = {
-    n_opt * ggml_tensor_overhead() +
-      3 * ggml_graph_overhead_custom(GGML_DEFAULT_GRAPH_SIZE, true),
-    NULL, true
-  };
-  t->ctx_opt = ggml_init(po);
+  t->ctx_opt = zlm_ggml_init(n_opt * ggml_tensor_overhead() + 3 * ggml_graph_overhead_custom(GGML_DEFAULT_GRAPH_SIZE, true), 1);
   if (t->ctx_opt == NULL) zlm_raise("zulm_memory_error", R_NilValue, "Out of memory creating a trainer.");
   j.params.ctx_compute = t->ctx_opt;
   j.params.inputs = g->in[0];
@@ -870,8 +903,8 @@ SEXP zlm_trainer_new(SEXP gptr, SEXP loss_h, SEXP optimizer, SEXP pars, SEXP acc
   char msg[2048] = "";
   int st = zlm_guarded(opt_init_body, &j, msg, sizeof msg);
   if (st != ZLM_STATUS_OK || t->opt == NULL) {
-    zlm_raise(st == ZLM_STATUS_ENGINE ? "zulm_engine_error" : "zulm_internal_error", R_NilValue,
-              "ggml-opt could not build the training graphs: %s", msg[0] ? msg : "unknown error");
+    zlm_raise(zlm_status_class(st), R_NilValue, "ggml-opt could not build the training graphs: %s",
+              msg[0] ? msg : "unknown error");
   }
   /* what the trainer reserves: ggml-opt's context, the scheduler's buffer,
      which ggml reports, and the scheduler's own reserve for splits, which
@@ -887,6 +920,12 @@ SEXP zlm_trainer_new(SEXP gptr, SEXP loss_h, SEXP optimizer, SEXP pars, SEXP acc
   return tptr;
 }
 
+static void step_body(void *data) {
+  zlm_trainer *t = (zlm_trainer *) data;
+  ggml_opt_alloc(t->opt, true);
+  ggml_opt_eval(t->opt, NULL);
+}
+
 /* One evaluation with a backward pass: a gradient step every `accumulate`
    calls. Returns the loss of this call. */
 SEXP zlm_trainer_step(SEXP tptr, SEXP lr) {
@@ -897,9 +936,17 @@ SEXP zlm_trainer_step(SEXP tptr, SEXP lr) {
   t->pars.sgd.alpha = a;
   /* draws in the graph use this step's number, 1 for the first */
   t->g->step = (int64_t) t->evals + 1;
-  zlm_prepare_backend(t->backend);
-  ggml_opt_alloc(t->opt, true);
-  ggml_opt_eval(t->opt, NULL);
+  int rc = zlm_prepare_backend(t->backend);
+  if (rc != ZLM_STATUS_OK) zlm_raise(zlm_status_class(rc), R_NilValue, "ggml's thread pool could not start.");
+  char msg[256];
+  rc = zlm_guarded_alloc(step_body, t, msg, sizeof msg);
+  if (rc != ZLM_STATUS_OK) {
+    /* ggml-opt's graphs, buffers and the backend's work buffer are in an
+       unknown state: the trainer is not used again */
+    t->failed = 1;
+    zlm_raise(zlm_status_class(rc), R_NilValue,
+              "The step ran out of memory; the trainer cannot be used again.");
+  }
   t->evals += 1;
   /* as ggml-opt counts opt_i, which zl_reset() leaves as it is */
   t->period_i = (t->period_i + 1) % t->accumulate;
@@ -1127,7 +1174,7 @@ SEXP zlm_trainer_opt_state(SEXP tptr, SEXP name) {
 }
 
 SEXP zlm_trainer_free_(SEXP tptr) {
-  trainer_free(trainer_from(tptr));
+  trainer_free((zlm_trainer *) zlm_ptr(tptr, trainer_tag(), "trainer"));
   R_ClearExternalPtr(tptr);
   return R_NilValue;
 }

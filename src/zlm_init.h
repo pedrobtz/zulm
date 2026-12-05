@@ -23,6 +23,7 @@
 SEXP zlm_native_info(void);
 SEXP zlm_log_drain(void);
 SEXP zlm_log_pending_(void);
+SEXP zlm_alloc_fail_(SEXP n);
 SEXP zlm_log_emit(SEXP level, SEXP text);
 void zlm_ggml_log(enum ggml_log_level level, const char *text, void *user);
 SEXP zlm_engine_selftest(SEXP valid);
@@ -38,6 +39,7 @@ static const R_CallMethodDef zlm_call_methods[] = {
   {"zlm_native_info", (DL_FUNC) &zlm_native_info, 0},
   {"zlm_log_drain", (DL_FUNC) &zlm_log_drain, 0},
   {"zlm_log_pending_", (DL_FUNC) &zlm_log_pending_, 0},
+  {"zlm_alloc_fail_", (DL_FUNC) &zlm_alloc_fail_, 1},
   {"zlm_log_emit", (DL_FUNC) &zlm_log_emit, 2},
   {"zlm_engine_selftest", (DL_FUNC) &zlm_engine_selftest, 1},
   {"zlm_bench_mul_mat", (DL_FUNC) &zlm_bench_mul_mat, 3},
