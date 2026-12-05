@@ -286,7 +286,8 @@ fz_graph <- function(b) {
 
 fuzz_graph <- function(raw) fz_guard(function() fz_graph(fz_reader(raw)))
 
-# Target 2: arbitrary bytes as a GGUF file and as a safetensors header.
+# Target 2: arbitrary bytes as a GGUF file and as a safetensors header,
+# and a safetensors file whose header and data the bytes describe.
 fuzz_files <- function(raw) {
   path <- tempfile()
   on.exit(unlink(path))
@@ -299,6 +300,78 @@ fuzz_files <- function(raw) {
   })
   fz_guard(function() zlm_call("zlm_st_header", path))
   fz_guard(function() zl_trainer_load(fz_trainer(), path))
+  fz_guard(function() fz_safetensors(raw))
+}
+
+# A safetensors file from the bytes: one to four tensors of a type, shape
+# and offsets they pick (now and then an offset off by a few bytes), and
+# the bytes again as the data, now and then short or long. The header is
+# registered with the stub parser of tools/fuzz/setup.R, which the
+# embedded R needs for want of zujson. The file is read whole, then
+# loaded into parameters of each tensor's shape and a type the bytes pick
+# (#81). Returns what zl_safetensors_read() gave.
+fz_safetensors <- function(raw) {
+  b <- fz_reader(raw)
+  dtypes <- c("F32", "F16", "BF16", "F64", "I32", "I64", "U8")
+  hdr <- list()
+  off <- 0
+  for (i in seq_len(1L + b(4L))) {
+    dt <- dtypes[[1L + b(length(dtypes))]]
+    shape <- vapply(seq_len(b(4L)), function(k) as.double(b(5L)), 0)
+    o <- off + c(0, prod(shape) * zlm_st_sizes[[dt]])
+    if (b(16L) == 1L) {
+      o[[2L]] <- max(o[[1L]], o[[2L]] + b(9L) - 4)
+    }
+    hdr[[sprintf("t%d", i)]] <- list(
+      dtype = dt,
+      shape = shape,
+      data_offsets = o
+    )
+    off <- o[[2L]]
+  }
+  json <- sprintf('{"fz":%d}', length(ls(zujson_stub_headers())))
+  assign(json, hdr, envir = zujson_stub_headers())
+  size <- max(0, off + if (b(16L) == 1L) b(9L) - 4 else 0)
+  bytes <- if (length(raw)) rep_len(raw, size) else raw(size)
+  path <- tempfile(fileext = ".safetensors")
+  on.exit(unlink(path))
+  len <- writeBin(nchar(json, "bytes"), raw(), size = 4L, endian = "little")
+  writeBin(c(len, raw(4), charToRaw(json), bytes), path)
+  vals <- zl_safetensors_read(path)
+  p <- zl_params()
+  for (nm in names(hdr)) {
+    d <- rev(hdr[[nm]]$shape)
+    if (hdr[[nm]]$dtype %in% dtypes[1:4] && all(d > 0)) {
+      type <- fz_pick(b, list("f32", "f16", "bf16"))
+      zl_param(
+        p,
+        nm,
+        if (length(d)) d else 1,
+        init = zl_init_zeros(),
+        type = type
+      )
+    }
+  }
+  if (length(zl_param_names(p))) {
+    zl_load_safetensors(p, path)
+  }
+  vals
+}
+
+zujson_stub_headers <- function() getNamespace("zujson")$headers
+
+# Run once by tools/fuzz/setup.R: the paths the files target exists to
+# reach must not be refused before they read a byte, or an hour of fuzzing
+# reaches nothing there and passes (#80, #81).
+fz_self_check <- function() {
+  tr <- zl_trainer_load(
+    fz_trainer(),
+    "tools/fuzz/seeds/files/trainer-adamw.gguf"
+  )
+  st <- fz_safetensors(as.raw(c(1, 0, 2, 2, 1, 3, 7, 9, 11, 13)))
+  if (!inherits(tr, "zl_trainer") || !length(st)) {
+    stop("fuzz self-check: a seed did not load")
+  }
 }
 
 # The trainer that wrote tools/fuzz/seeds/files/trainer-adamw.gguf
