@@ -409,6 +409,10 @@ test_that("unreferenced graphs and trainers are collected before memory piles up
     zl_trainer(g, zl_sgd())
   }
   invisible(gc())
+  # the collection floor starts from this collection, not from an earlier
+  # test's larger objects
+  zlm_env <- getFromNamespace(".zlm", "zulm")
+  zlm_env$live_after_gc <- zlm_call("zlm_live_bytes")
   base <- zlm_call("zlm_live_bytes")
   peak <- base
   for (i in 1:150) {
