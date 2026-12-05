@@ -2797,7 +2797,7 @@ job that holds it:
 | 10 | zutsfm's `zulm-runtime` branch, `parity-zulm` job, against zulm's `main` | met |
 | 11 | `test-decode.R`, `test-safetensors.R`, `test-fixtures.R` (f16 band); `measure` (§12 inference targets, misses recorded) | met |
 | 12 | `tools/acceptance/arrow-duckdb.R` in the `acceptance` workflow | met |
-| 13 | `test-train.R` (the §1.1 model at a small size: AdamW and SGD, `accumulate` 1 and 4, one and two threads), `test-acceptance.R` (full size, AdamW, one and two threads) in the `acceptance` workflow; added in Stage 16 | met |
+| 13 | `test-train.R` (the §1.1 model at a small size: AdamW and SGD, `accumulate` 1 and 4, one thread), `test-acceptance.R` in the `acceptance` workflow (the same at two threads; full size, AdamW, one and two threads); added in Stage 16 | met |
 
 ## 16. Decisions
 

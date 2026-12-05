@@ -185,3 +185,28 @@ flow_resume <- function(
     resumed = list(losses = losses, params = flow_params(second$p))
   )
 }
+
+# flow_resume() under AdamW and SGD with `accumulate` 1 and 4 at each
+# thread count: the resumed run's losses and parameters are identical to
+# the uninterrupted run's.
+expect_flow_resumes <- function(threads, size) {
+  batches <- lapply(1:200, function(i) {
+    do.call(synth_batch, c(list(i), size[c("n", "b")]))
+  })
+  path <- withr::local_tempfile(fileext = ".gguf")
+  for (opt in list(zl_adamw(lr = 1e-3), zl_sgd(lr = 1e-2))) {
+    for (accumulate in c(1L, 4L)) {
+      for (th in threads) {
+        r <- flow_resume(opt, accumulate, th, batches, path, size = size)
+        label <- sprintf(
+          "%s, accumulate %d, %d threads",
+          opt$type,
+          accumulate,
+          th
+        )
+        expect_identical(r$resumed$losses, r$whole$losses, label = label)
+        expect_identical(r$resumed$params, r$whole$params, label = label)
+      }
+    }
+  }
+}

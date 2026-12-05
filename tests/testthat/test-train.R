@@ -429,30 +429,9 @@ test_that("graphs grow their contexts as they need, and still name their calls",
 })
 
 test_that("training resumed from zl_trainer_save() equals training never interrupted (§15 criterion 13)", {
-  batches <- lapply(1:200, synth_batch, n = 8L, b = 2L)
-  path <- withr::local_tempfile(fileext = ".gguf")
-  for (opt in list(zl_adamw(lr = 1e-3), zl_sgd(lr = 1e-2))) {
-    for (accumulate in c(1L, 4L)) {
-      for (threads in 1:2) {
-        r <- flow_resume(
-          opt,
-          accumulate,
-          threads,
-          batches,
-          path,
-          size = list(dim = 16L, n = 8L, b = 2L)
-        )
-        label <- sprintf(
-          "%s, accumulate %d, %d threads",
-          opt$type,
-          accumulate,
-          threads
-        )
-        expect_identical(r$resumed$losses, r$whole$losses, label = label)
-        expect_identical(r$resumed$params, r$whole$params, label = label)
-      }
-    }
-  }
+  # one thread here; two in test-acceptance.R, as valgrind serialises the
+  # pool's threads and their barriers outlast its job (roadmap, Stage 16)
+  expect_flow_resumes(threads = 1L, size = list(dim = 16L, n = 8L, b = 2L))
 })
 
 test_that("a trainer resumed from zl_save() alone differs after one step", {

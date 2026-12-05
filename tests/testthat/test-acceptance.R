@@ -60,6 +60,15 @@ test_that("200 steps of the §1.1 model are bit-identical at one, two and four t
   }
 })
 
+test_that("the small §1.1 model resumes exactly at two threads (§15 criterion 13)", {
+  skip_if_not(
+    identical(Sys.getenv("ZULM_ACCEPTANCE"), "true"),
+    "acceptance runs on CI"
+  )
+  # test-train.R runs the same at one thread
+  expect_flow_resumes(threads = 2L, size = list(dim = 16L, n = 8L, b = 2L))
+})
+
 test_that("the §1.1 model resumed from zl_trainer_save() equals 200 steps without a break (§15 criterion 13)", {
   skip_if_not(
     identical(Sys.getenv("ZULM_ACCEPTANCE"), "true"),
