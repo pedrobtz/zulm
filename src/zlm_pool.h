@@ -27,6 +27,8 @@ ggml_gallocr_t zlm_gallocr_new(void);
 int zlm_gallocr_reserve(ggml_gallocr_t galloc, struct ggml_cgraph *gf);
 int zlm_gallocr_alloc(ggml_gallocr_t galloc, struct ggml_cgraph *gf);
 ggml_backend_sched_t zlm_sched_new(ggml_backend_t *backend, size_t graph_size);
+/* ggml_fopen(): NULL with errno ENOMEM when memory ran out. */
+FILE *zlm_fopen(const char *path, const char *mode);
 /* After it: whether the user interrupted it. */
 int zlm_interrupted(void);
 int zlm_threads_now(void);

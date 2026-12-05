@@ -31,6 +31,8 @@
 #include "zlm_glue.h"
 #include "zlm_pool.h"
 
+#include <errno.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include "zlm_alloc.h"
 
@@ -172,7 +174,7 @@ struct ctor_job {
   int ok;
 };
 
-enum { CTOR_INIT, CTOR_TENSORS, CTOR_BACKEND, CTOR_GALLOCR, CTOR_RESERVE, CTOR_ALLOC, CTOR_SCHED };
+enum { CTOR_INIT, CTOR_TENSORS, CTOR_BACKEND, CTOR_GALLOCR, CTOR_RESERVE, CTOR_ALLOC, CTOR_SCHED, CTOR_FOPEN };
 
 static void ctor_body(void *data) {
   struct ctor_job *j = (struct ctor_job *) data;
@@ -198,6 +200,10 @@ static void ctor_body(void *data) {
       break;
     case CTOR_SCHED:
       j->out = ggml_backend_sched_new((ggml_backend_t *) j->a, NULL, 1, j->size, false, false);
+      break;
+    case CTOR_FOPEN:
+      j->out = ggml_fopen((const char *) j->a, (const char *) j->b);
+      j->ok = errno;
       break;
   }
 }
@@ -234,6 +240,20 @@ int zlm_gallocr_reserve(ggml_gallocr_t galloc, struct ggml_cgraph *gf) {
 
 int zlm_gallocr_alloc(ggml_gallocr_t galloc, struct ggml_cgraph *gf) {
   return ctor_run(CTOR_ALLOC, 0, 0, galloc, gf).ok;
+}
+
+/* ggml_fopen() converts the path with GGML_MALLOC on Windows, which aborts
+   when it gets NULL: under the guard that is ENOMEM instead. */
+FILE *zlm_fopen(const char *path, const char *mode) {
+  struct ctor_job j = { CTOR_FOPEN, 0, 0, (void *) path, (void *) mode, NULL, 0 };
+  char msg[256];
+  errno = 0;
+  if (zlm_guarded(ctor_body, &j, msg, sizeof msg) != ZLM_STATUS_OK) {
+    errno = ENOMEM;
+    return NULL;
+  }
+  errno = j.ok;
+  return (FILE *) j.out;
 }
 
 ggml_backend_sched_t zlm_sched_new(ggml_backend_t *backend, size_t graph_size) {

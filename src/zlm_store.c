@@ -967,7 +967,7 @@ SEXP zlm_store_load(SEXP path, SEXP max_bytes, SEXP keep_types, SEXP with_opt) {
      header claims (a fuzz finding of the files target) */
   if (n > 0) {
     errno = 0;
-    FILE *fs = ggml_fopen(fname, "rb");
+    FILE *fs = zlm_fopen(fname, "rb");
     if (fs == NULL) {
       if (errno == ENOMEM) zlm_raise("zulm_memory_error", R_NilValue, "Out of memory opening '%s'.", fname);
       file_error("Could not open '%s': %s", fname, "fopen failed");
@@ -993,7 +993,7 @@ SEXP zlm_store_load(SEXP path, SEXP max_bytes, SEXP keep_types, SEXP with_opt) {
     store_add_batch(s, (int) n, names, ne, ranks, types, Rf_asReal(max_bytes), "The file's tensors");
   }
   errno = 0;
-  FILE *f = n > 0 ? ggml_fopen(fname, "rb") : NULL;
+  FILE *f = n > 0 ? zlm_fopen(fname, "rb") : NULL;
   if (n > 0 && f == NULL) {
     if (errno == ENOMEM) zlm_raise("zulm_memory_error", R_NilValue, "Out of memory opening '%s'.", fname);
     file_error("Could not open '%s': %s", fname, "fopen failed");

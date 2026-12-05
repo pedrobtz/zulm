@@ -14,6 +14,7 @@
 #include <string.h>
 
 #include "ggml.h"
+#include "zlm_pool.h"
 #include "zlm_r.h"
 #include "zlm_st.h"
 #include "zlm_store.h"
@@ -59,7 +60,7 @@ static void st_open_failed(const char *what, const char *path) {
 
 static FILE *st_open(const char *path, const char *mode) {
   errno = 0;
-  FILE *f = ggml_fopen(path, mode);
+  FILE *f = zlm_fopen(path, mode);
   if (f == NULL) st_open_failed("open", path);
   return f;
 }
@@ -261,7 +262,7 @@ SEXP zlm_st_write(SEXP sptr, SEXP path, SEXP header, SEXP type) {
   const char *hdr = CHAR(STRING_ELT(header, 0));
   uint64_t n = (uint64_t) strlen(hdr);
   errno = 0;
-  FILE *f = ggml_fopen(fname, "wb");
+  FILE *f = zlm_fopen(fname, "wb");
   if (f == NULL) st_open_failed("write", fname);
   unsigned char len[8];
   for (int i = 0; i < 8; i++) len[i] = (unsigned char) ((n >> (8 * i)) & 0xff);

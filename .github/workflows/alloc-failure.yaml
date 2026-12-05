@@ -29,6 +29,17 @@ jobs:
       fail-fast: false
       matrix:
         phase: [store, graph, train, files]
+        # the runs that ended in zulm_memory_error in the first green sweep
+        # (#55): fewer means a path no longer reaches zulm's own refusal
+        include:
+          - phase: store
+            hits: 15
+          - phase: graph
+            hits: 59
+          - phase: train
+            hits: 173
+          - phase: files
+            hits: 301
     name: alloc-failure (${{ matrix.phase }})
     uses: pedrobtz/r-actions/.github/workflows/alloc-failure.yml@v1
     with:
@@ -49,4 +60,5 @@ jobs:
       ignore-crash-pattern: "^ 1: (grepl?|sub|gsub|regexpr|strsplit|gzfile|read\\.dcf)\\("
       # the runs whose failure zulm itself reported
       target-pattern: "zulm_memory_error"
+      min-target-hits: ${{ matrix.hits }}
       timeout-minutes: 60
