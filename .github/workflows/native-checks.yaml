@@ -63,7 +63,9 @@ jobs:
     with:
       step: 0
       quick-step: 0
+      # MAKEFLAGS: the install compiles every variant (Stage 18)
       env: |
+        MAKEFLAGS=-j4
         ZULM_TESTS=${{ (inputs.full || contains(github.event.pull_request.labels.*.name, 'full-ci')) && 'all' || 'smoke' }}
         ZULM_GCTORTURE=${{ (inputs.full || contains(github.event.pull_request.labels.*.name, 'full-ci')) && '1,3' || '1,1' }}
 
