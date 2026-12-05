@@ -164,6 +164,33 @@ test_that("operations without a gradient are refused before ggml sees them", {
   refuse(function(w) zl_cast(zl_cast(w, "f16"), "f32"), "CPY")
 })
 
+test_that("a view's gradient at an offset of 2^30 bytes is refused, and one below it is not (#52)", {
+  # ggml_acc(), a view's backward, asserts an offset under 2^30 bytes. The
+  # viewed tensor is a repeat of one parameter value, 2^28 + 1 floats: its
+  # gigabyte is reserved when the graph is built but never written, since
+  # neither graph is run.
+  skip_on_cran()
+  p <- zl_params()
+  zl_param(p, "w", 1)
+  at <- function(offset) {
+    zl_graph(
+      function(x) {
+        big <- zlm_repeat(zl_param_tensor(p, "w"), 2^28 + 1)
+        list(loss = zl_sum(zl_view(big, 1, offset = offset) * x$x))
+      },
+      p,
+      list(x = 1),
+      loss = "loss"
+    )
+  }
+  err <- expect_error(
+    zl_trainer(at(2^28), zl_sgd()),
+    class = "zulm_unsupported_backward"
+  )
+  expect_identical(err$op, "VIEW")
+  expect_s3_class(zl_trainer(at(2^28 - 1), zl_sgd()), "zl_trainer")
+})
+
 test_that("a weight broadcast over b's fourth dimension is refused", {
   p <- zl_params()
   zl_param(p, "a", c(4, 3, 2))
