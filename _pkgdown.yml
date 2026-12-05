@@ -2,3 +2,10 @@ url: https://pedrobtz.github.io/zulm/
 template:
   bootstrap: 5
 
+
+articles:
+  - title: Guides
+    navbar: ~
+    contents:
+      - articles/training
+      - articles/pretrained
