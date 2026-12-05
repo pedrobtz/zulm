@@ -472,3 +472,48 @@ test_that("an iterator keeps its producer's objects alive", {
   expect_identical(as.vector(zl_next(it)$x), c(0, 1))
   expect_length(drain(it), 2L)
 })
+
+test_that("input names straddle 63 bytes with their _mask suffixes (#82)", {
+  s <- function() counting_stream(1, 2, integer(2))
+  name <- function(n) strrep("a", n)
+  expect_s3_class(
+    zl_arrow_batches(s(), setNames(list("x"), name(63)), rows = 2),
+    "zl_arrow_batches"
+  )
+  expect_error(
+    zl_arrow_batches(s(), setNames(list("x"), name(64)), rows = 2),
+    class = "zulm_invalid_argument"
+  )
+  expect_s3_class(
+    zl_arrow_batches(s(), setNames(list("x"), name(58)), rows = 2, na = "mask"),
+    "zl_arrow_batches"
+  )
+  expect_error(
+    zl_arrow_batches(s(), setNames(list("x"), name(59)), rows = 2, na = "mask"),
+    class = "zulm_invalid_argument"
+  )
+})
+
+test_that("a child shorter than its parent's slice is refused (#82)", {
+  skip_if_not_installed("nanoarrow")
+  schema <- nanoarrow::na_struct(list(a = nanoarrow::na_double()))
+  arr <- nanoarrow::as_nanoarrow_array(
+    data.frame(a = c(10, 11, 12, 13)),
+    schema = schema
+  )
+  slice <- function(offset) {
+    a <- nanoarrow::nanoarrow_array_modify(
+      arr,
+      list(offset = offset, length = 3),
+      validate = FALSE
+    )
+    zl_arrow_batches(
+      nanoarrow::basic_array_stream(list(a), schema = schema, validate = FALSE),
+      list(x = "a"),
+      rows = 3
+    )
+  }
+  # the child holds offset + length values, and one fewer
+  expect_identical(as.vector(zl_next(slice(1))$x), c(11, 12, 13))
+  expect_error(zl_next(slice(2)), class = "zulm_arrow_error")
+})
