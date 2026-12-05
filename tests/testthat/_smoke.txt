@@ -1,10 +1,10 @@
 # Written by tools/smoke-tests.R; do not edit. One test description
-# per line: 27 of 204 tests, 0.8 of 306.9 seconds, all 69 kinds of call.
+# per line: 26 of 212 tests, 0.8 of 284.5 seconds, all 69 kinds of call.
 an iterator is checked against its map
-array offsets are honoured
+without nanoarrow, other objects are refused with a companion error
 a sampler loop in C equals zl_forward() on zl_rng_normal() draws
 batch_fill() runs a graph over an Arrow stream as zl_forward() does
-a ggml assertion during construction is zulm_engine_error
+the session is usable after repeated assertions
 ggml's log drains into records of a level and a text
 flash attention has no gradient and checks its operands
 an R error inside build() leaves no graph and no state behind
@@ -26,4 +26,3 @@ the P1 and P2 cases train
 AdamW's moments read through P12 match an R AdamW for three steps
 a trainer is saved and loaded only between updates
 a trainer from another variant is stale
-the product is identical at one, two and four threads
