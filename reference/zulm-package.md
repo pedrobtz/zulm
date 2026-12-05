@@ -1,14 +1,15 @@
 # zulm: Tensor Graphs, Training and Inference on 'ggml'
 
-Builds computation graphs of tensors in R, runs them on the CPU,
-differentiates them and trains their parameters, through the 'ggml'
-tensor library (<https://github.com/ggml-org/ggml>) bundled in its CPU
-subset. Graphs are built once per input shape and run many times; the
-same operations train small and medium neural networks with the AdamW
-(Loshchilov and Hutter (2019)
+Builds computation graphs of tensors in R, runs them on the central
+processing unit (CPU), differentiates them and trains their parameters,
+through the 'ggml' tensor library (<https://github.com/ggml-org/ggml>)
+bundled in its CPU subset. Graphs are built once per input shape and run
+many times; the same operations train small and medium neural networks
+with the AdamW (Loshchilov and Hutter (2019)
 [doi:10.48550/arXiv.1711.05101](https://doi.org/10.48550/arXiv.1711.05101)
-) and SGD optimisers and run pretrained transformer checkpoints read
-from 'GGUF' or 'safetensors' files. Results reproduce bit for bit at a
+) and stochastic gradient descent (SGD) optimisers, and run pretrained
+transformer checkpoints read from safetensors files or from GGUF files,
+the model file format of 'ggml'. Results reproduce bit for bit at a
 fixed seed whatever the thread count. A versioned C interface lets other
 packages build models on top.
 

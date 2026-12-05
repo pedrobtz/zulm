@@ -17,8 +17,7 @@ Two use cases size the package:
 - **Inference.** Pretrained transformer checkpoints of up to a few
   hundred million parameters, loaded from GGUF or safetensors and run
   without Python, LibTorch or a GPU toolchain. The first consumer is
-  [zutsfm](https://github.com/pedrobtz/zutsfm), which runs time-series
-  foundation models.
+  zutsfm, which runs time-series foundation models.
 
 zulm is under development toward its first CRAN release; the
 [roadmap](https://github.com/pedrobtz/zulm/issues/1) tracks progress.
