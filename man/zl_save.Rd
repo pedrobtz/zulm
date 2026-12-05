@@ -19,7 +19,8 @@ zl_load(path, keep_types = FALSE)
 
 \item{metadata}{A named list of key-value pairs to store with the
 tensors: each value a character, integer, double or logical vector
-without \code{NA}. Keys starting with \code{zulm.} are reserved.}
+without \code{NA}. Keys starting with \code{zulm.} and the key
+\code{general.alignment} are reserved.}
 
 \item{keep_types}{For \code{zl_load()}: \code{FALSE} widens every tensor to f32;
 \code{TRUE} keeps f16 and bf16 tensors in their type in memory (see
