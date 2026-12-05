@@ -173,3 +173,27 @@
     parameter whose first dimension was 1 (patch P7);
   - a GGUF file with an invalid metadata type was undefined behaviour
     in 'ggml''s reader (patch P11).
+
+* A critical review before release found, and this version fixes:
+  - `zl_pad()`, `zl_crossprod()`, `zl_concat()` and the noise functions
+    could make a tensor whose size wrapped past 2^64 bytes and crash in
+    `zl_forward()`; such tensors are `zulm_memory_error` (#67);
+  - an input of more than 2^62 bytes under `options(zulm.max_bytes = Inf)`
+    stopped R with a 'ggml' assertion; it is `zulm_shape_error` (#68);
+  - `zl_save_safetensors()` wrote an unreadable file when a parameter was
+    named `__metadata__`; the name is refused (#69);
+  - GGUF integer metadata of -2^31 read as `NA`; it reads as a number
+    (#70);
+  - `zl_adamw()` accepted betas of 1, which turn every parameter into
+    `NaN`; betas must be below 1 in f32 (#71);
+  - GGUF error messages held control bytes (#73);
+  - graphs with many constants, such as many `zl_time_embedding()`
+    calls, failed to finish (#74);
+  - safetensors dimensions past R's integer range gave an unclassed
+    error (#75), and a 0-d tensor could not fill a parameter of one
+    value (#76);
+  - GGUF tensors with empty or invalid UTF-8 names loaded; they are
+    `zulm_file_error` (#77);
+  - `zl_seed(-1)` gave an unclassed error (#78);
+  - the GGUF metadata key `general.alignment` reached a 'ggml' assertion;
+    it is reserved (#79).

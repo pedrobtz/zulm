@@ -15,8 +15,8 @@
 #' returns the current key. Until it is set, the key is drawn once from
 #' R's generator, so [set.seed()] before the first draw governs a session.
 #'
-#' @param seed `NULL` to get the key; a whole number, or a zurand
-#'   `rng_key` of length one, to set it.
+#' @param seed `NULL` to get the key; a whole number from 0 to
+#'   `.Machine$integer.max`, or a zurand `rng_key` of length one, to set it.
 #' @return The session key; when setting, the previous key, invisibly.
 #' @export
 #' @examples
@@ -34,9 +34,19 @@ zl_seed <- function(seed = NULL) {
     }
     key <- seed
   } else {
-    if (!is.numeric(seed) || length(seed) != 1L || is.na(seed) || seed != floor(seed) ||
-      abs(seed) > .Machine$integer.max) {
-      zlm_abort("`seed` must be a whole number or a zurand rng_key.", "zulm_invalid_argument")
+    # zurand takes seeds from 0 (#78)
+    if (
+      !is.numeric(seed) ||
+        length(seed) != 1L ||
+        is.na(seed) ||
+        seed != floor(seed) ||
+        seed < 0 ||
+        seed > .Machine$integer.max
+    ) {
+      zlm_abort(
+        "`seed` must be a whole number or a zurand rng_key.",
+        "zulm_invalid_argument"
+      )
     }
     key <- zurand::rng_key(as.integer(seed), engine = "philox4x64")
   }
@@ -99,8 +109,18 @@ zl_rng_normal <- function(dim, stream, step = 0, offset = 0) {
 }
 
 zlm_check_position <- function(x, what) {
-  if (!is.numeric(x) || length(x) != 1L || is.na(x) || x < 0 || x != floor(x) || x > 2^53) {
-    zlm_abort(sprintf("`%s` must be a non-negative whole number.", what), "zulm_invalid_argument")
+  if (
+    !is.numeric(x) ||
+      length(x) != 1L ||
+      is.na(x) ||
+      x < 0 ||
+      x != floor(x) ||
+      x > 2^53
+  ) {
+    zlm_abort(
+      sprintf("`%s` must be a non-negative whole number.", what),
+      "zulm_invalid_argument"
+    )
   }
   as.double(x)
 }
@@ -113,8 +133,17 @@ zlm_rng <- function(dim, stream, step, offset, dist) {
   if (step > .Machine$integer.max) {
     zlm_abort("`step` must be below 2^31.", "zulm_invalid_argument")
   }
-  out <- zlm_call("zlm_rng_draw", zlm_stream_key(stream), step, offset, prod(dim), dist)
-  if (length(dim) > 1L) dim(out) <- dim
+  out <- zlm_call(
+    "zlm_rng_draw",
+    zlm_stream_key(stream),
+    step,
+    offset,
+    prod(dim),
+    dist
+  )
+  if (length(dim) > 1L) {
+    dim(out) <- dim
+  }
   out
 }
 
@@ -157,15 +186,25 @@ zlm_noise <- function(dim, stream, offset, dist, call) {
   zlm_check_string(stream, "stream")
   offset <- zlm_check_position(offset, "offset")
   ptr <- zlm_call(
-    "zlm_noise", b$ptr, zlm_stream_key(stream), dist, offset,
-    c(dim, rep(1, 4L - length(dim))), call
+    "zlm_noise",
+    b$ptr,
+    zlm_stream_key(stream),
+    dist,
+    offset,
+    c(dim, rep(1, 4L - length(dim))),
+    call
   )
   zlm_new_tensor(ptr, b$ptr, length(dim))
 }
 
 # zurand's C table must be version 3 or later (design §7.2).
 zlm_check_zurand <- function(version) {
-  if (!isTRUE(zlm_dot_call(.zlm$routines$zlm_zurand_version_ok, as.integer(version)))) {
+  if (
+    !isTRUE(zlm_dot_call(
+      .zlm$routines$zlm_zurand_version_ok,
+      as.integer(version)
+    ))
+  ) {
     zlm_abort(
       sprintf(
         "zulm needs zurand's C table version 3 or later; the installed zurand provides version %d. Update zurand.",

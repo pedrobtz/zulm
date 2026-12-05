@@ -157,29 +157,43 @@ test_that("the same seed gives the same training twice", {
   expect_identical(a, b)
 })
 
-test_that("resizing the pool under live graphs and trainers is safe", {
+test_that("resizing the pool under live graphs and trainers is safe (#84)", {
   old <- zl_threads()
   on.exit(zl_threads(old), add = TRUE)
-  p <- zl_params()
-  zl_param(p, "w", c(8, 1), init = zl_init_normal(0.1))
-  g <- zl_graph(
-    function(i) {
-      list(loss = zl_mse(zl_crossprod(zl_param_tensor(p, "w"), i$x), i$y))
-    },
-    p,
-    list(x = c(8, 16), y = c(1, 16)),
-    loss = "loss"
-  )
-  tr <- zl_trainer(g, zl_sgd(lr = 0.1))
-  d <- list(x = matrix(0.5, 8, 16), y = matrix(1, 1, 16))
-  for (n in c(1, 2, 4, 3, 2, 1, 4)) {
-    zl_threads(n)
-    expect_true(is.finite(zl_step(tr, d)))
-    expect_true(is.finite(zl_forward(g, d)$loss))
-    expect_true(all(is.finite(zl_grad(tr, "w"))))
+  # every loss, forward and gradient of a run that resizes the pool between
+  # steps, and of the same steps at one thread: bit-identical (design §6.5)
+  run <- function(counts) {
+    p <- zl_params()
+    zl_param(p, "w", c(8, 1), init = zl_init_zeros())
+    zl_param_set(p, "w", matrix(seq(-0.4, 0.3, by = 0.1), 8, 1))
+    g <- zl_graph(
+      function(i) {
+        list(loss = zl_mse(zl_crossprod(zl_param_tensor(p, "w"), i$x), i$y))
+      },
+      p,
+      list(x = c(8, 16), y = c(1, 16)),
+      loss = "loss"
+    )
+    tr <- zl_trainer(g, zl_sgd(lr = 0.1))
+    d <- list(
+      x = matrix(f32(sin(1:128)), 8, 16),
+      y = matrix(f32(cos(1:16)), 1, 16)
+    )
+    out <- list()
+    for (n in counts) {
+      zl_threads(n)
+      out <- c(
+        out,
+        list(zl_step(tr, d), zl_forward(g, d)$loss, zl_grad(tr, "w"))
+      )
+    }
+    old_poll <- zulm:::zlm_call("zlm_poll_", 50L)
+    out <- c(out, zl_step(tr, d))
+    zulm:::zlm_call("zlm_poll_", old_poll)
+    c(out, zl_step(tr, d), list(zl_param_get(p, "w")))
   }
-  old_poll <- zulm:::zlm_call("zlm_poll_", 50L)
-  expect_true(is.finite(zl_step(tr, d)))
-  zulm:::zlm_call("zlm_poll_", old_poll)
-  expect_true(is.finite(zl_step(tr, d)))
+  counts <- c(1, 2, 4, 3, 2, 1, 4)
+  want <- run(rep(1, length(counts)))
+  expect_true(all(is.finite(unlist(want))))
+  expect_identical(run(counts), want)
 })

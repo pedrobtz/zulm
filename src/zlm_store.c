@@ -152,6 +152,24 @@ const char *zlm_type_name(enum ggml_type type) {
   }
 }
 
+/* 1 when s is well-formed UTF-8 (no overlong forms or surrogates). */
+static int utf8_valid(const unsigned char *s) {
+  while (*s) {
+    unsigned c = *s;
+    int n = c < 0x80 ? 0 : (c & 0xE0) == 0xC0 ? 1 : (c & 0xF0) == 0xE0 ? 2 : (c & 0xF8) == 0xF0 ? 3 : -1;
+    if (n < 0 || c == 0xC0 || c == 0xC1 || c > 0xF4) return 0;
+    unsigned cp = n == 0 ? c : c & (0x3F >> n);
+    for (int k = 1; k <= n; k++) {
+      if ((s[k] & 0xC0) != 0x80) return 0;
+      cp = (cp << 6) | (s[k] & 0x3F);
+    }
+    if ((n == 2 && (cp < 0x800 || (cp >= 0xD800 && cp <= 0xDFFF))) || (n == 3 && (cp < 0x10000 || cp > 0x10FFFF)))
+      return 0;
+    s += n + 1;
+  }
+  return 1;
+}
+
 static const char *store_name(SEXP name) {
   if (TYPEOF(name) != STRSXP || XLENGTH(name) != 1 || STRING_ELT(name, 0) == NA_STRING) {
     zlm_raise("zulm_invalid_argument", R_NilValue, "`name` must be a single string.");
@@ -578,7 +596,16 @@ static void file_error(const char *fmt, const char *path, const char *detail) {
 static const char *log_detail(char *buf, size_t cap) {
   int dropped = 0;
   zlm_log_take(buf, cap, &dropped);
-  size_t n = strlen(buf);
+  /* drop each record's framing, "\x1e" and a level digit (#73) */
+  size_t n = 0;
+  for (size_t i = 0; buf[i] != '\0'; i++) {
+    if (buf[i] == '\x1e') {
+      if (buf[i + 1] != '\0') i++;
+      continue;
+    }
+    buf[n++] = buf[i];
+  }
+  buf[n] = '\0';
   while (n > 0 && (buf[n - 1] == '\n' || buf[n - 1] == ' ')) {
     buf[--n] = '\0';
   }
@@ -800,7 +827,11 @@ static SEXP meta_value(const struct gguf_context *g, int64_t k) {
     case GGUF_TYPE_UINT16: return Rf_ScalarInteger(gguf_get_val_u16(g, k));
     case GGUF_TYPE_INT16: return Rf_ScalarInteger(gguf_get_val_i16(g, k));
     case GGUF_TYPE_UINT32: return Rf_ScalarReal((double) gguf_get_val_u32(g, k));
-    case GGUF_TYPE_INT32: return Rf_ScalarInteger(gguf_get_val_i32(g, k));
+    case GGUF_TYPE_INT32: {
+      /* INT32_MIN is R's NA_integer_: return it as a number (#70) */
+      int32_t v = gguf_get_val_i32(g, k);
+      return v == INT32_MIN ? Rf_ScalarReal((double) v) : Rf_ScalarInteger(v);
+    }
     case GGUF_TYPE_FLOAT32: return Rf_ScalarReal(gguf_get_val_f32(g, k));
     case GGUF_TYPE_BOOL: return Rf_ScalarLogical(gguf_get_val_bool(g, k));
     case GGUF_TYPE_STRING: return Rf_ScalarString(Rf_mkCharCE(gguf_get_val_str(g, k), CE_UTF8));
@@ -829,6 +860,10 @@ static SEXP meta_value(const struct gguf_context *g, int64_t k) {
       }
       int as_int = at == GGUF_TYPE_UINT8 || at == GGUF_TYPE_INT8 || at == GGUF_TYPE_UINT16 ||
                    at == GGUF_TYPE_INT16 || at == GGUF_TYPE_INT32;
+      if (at == GGUF_TYPE_INT32) {
+        /* an array holding INT32_MIN, R's NA_integer_, becomes numbers (#70) */
+        for (size_t i = 0; i < n && as_int; i++) as_int = ((const int32_t *) d)[i] != INT32_MIN;
+      }
       SEXP out = Rf_allocVector(as_int ? INTSXP : REALSXP, (R_xlen_t) n);
       for (size_t i = 0; i < n; i++) {
         double v = 0;
@@ -946,6 +981,10 @@ SEXP zlm_store_load(SEXP path, SEXP max_bytes, SEXP keep_types, SEXP with_opt) {
                 "'%s' holds a tensor of type %s; zulm reads f32, f16 and bf16.", fname, tn);
     }
     names[r] = gguf_get_tensor_name(g, i);
+    /* the rules of store_name(), which zl_param() applies (#77) */
+    if (names[r][0] == '\0' || !utf8_valid((const unsigned char *) names[r])) {
+      file_error("'%s' %s", fname, "holds a tensor whose name is empty or not valid UTF-8.");
+    }
     const int64_t *tne = gguf_get_tensor_ne(g, i);
     int rank = 1;
     for (int k = 0; k < GGML_MAX_DIMS; k++) {

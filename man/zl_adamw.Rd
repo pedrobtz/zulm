@@ -12,7 +12,8 @@ zl_sgd(lr = 0.01, weight_decay = 0)
 \arguments{
 \item{lr}{The learning rate, positive.}
 
-\item{beta1, beta2}{AdamW's moment decay rates, in \verb{[0, 1]}.}
+\item{beta1, beta2}{AdamW's moment decay rates, in \verb{[0, 1 - 2^-24]}: below
+1 once rounded to f32.}
 
 \item{eps}{AdamW's denominator offset, non-negative.}
 

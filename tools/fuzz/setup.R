@@ -7,7 +7,9 @@ zlm_fuzz_namespace <- function(name, env) {
   info <- new.env(parent = baseenv())
   info$spec <- c(name = name, version = "0.0.0")
   info$exports <- new.env(parent = baseenv())
-  for (n in ls(env, all.names = TRUE)) assign(n, n, envir = info$exports)
+  for (n in ls(env, all.names = TRUE)) {
+    assign(n, n, envir = info$exports)
+  }
   info$imports <- list(base = TRUE)
   info$path <- ""
   info$dynlibs <- character()
@@ -33,6 +35,23 @@ zlm_fuzz_setup <- function(variant) {
   zlm_fuzz_namespace("zurand", zr)
   registerS3method("format", "rng_key", zr$format.rng_key, envir = zr)
 
+  # zujson's parser, as a stub: fz_safetensors() (drive.R) registers each
+  # header it writes with the list json_parse(simplify = TRUE) would give,
+  # so the files target reaches the tensor data behind the header (#81).
+  zj <- new.env(parent = baseenv())
+  zj$headers <- new.env(parent = emptyenv())
+  zj$json_parse <- function(json, ...) {
+    h <- if (nzchar(json)) zj$headers[[json]]
+    if (is.null(h)) {
+      stop(errorCondition(
+        "not a header fz_safetensors() wrote",
+        class = "zujson_parse_error"
+      ))
+    }
+    h
+  }
+  zlm_fuzz_namespace("zujson", zj)
+
   ns <- new.env(parent = baseenv())
   for (f in sort(list.files("R", "[.]R$", full.names = TRUE))) {
     sys.source(f, ns, keep.source = FALSE)
@@ -41,7 +60,12 @@ zlm_fuzz_setup <- function(variant) {
   zlm_fuzz_namespace("zulm", ns)
   for (l in grep("^S3method\\(", readLines("NAMESPACE"), value = TRUE)) {
     a <- strsplit(sub("^S3method\\((.*)\\)$", "\\1", l), ",")[[1]]
-    registerS3method(a[[1]], a[[2]], get(paste0(a[[1]], ".", a[[2]]), ns), envir = ns)
+    registerS3method(
+      a[[1]],
+      a[[2]],
+      get(paste0(a[[1]], ".", a[[2]]), ns),
+      envir = ns
+    )
   }
   dll <- getLoadedDLLs()[["(embedding)"]]
   ns$.zlm$dll <- dll
@@ -51,7 +75,10 @@ zlm_fuzz_setup <- function(variant) {
   ns$.zlm$supported <- variant
   ns$.zlm$installed <- variant
   ns$.zlm$zurand_version <- NA_integer_
+  # the patch list, which zl_trainer_load() and clip_norm check (#80)
+  ns$.zlm$build <- ns$zlm_read_build()
   options(zulm.threads = 1L)
+  ns$fz_self_check()
   for (nm in c("fuzz_graph", "fuzz_files", "fuzz_arrow")) {
     assign(nm, get(nm, ns), globalenv())
   }

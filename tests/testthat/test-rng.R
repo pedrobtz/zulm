@@ -37,8 +37,16 @@ test_that("in-graph draws equal the R draws, at every thread count and split", {
   on.exit(zl_seed(old), add = TRUE)
   draws <- function(threads, dims = c(7, 9), offset = 0) {
     local_threads(threads)
-    g <- zl_graph(function(x) list(n = zl_noise_normal(dims, "eps", offset), u = zl_noise_uniform(dims, "tau", offset)),
-                  zl_params(), list(a = 1))
+    g <- zl_graph(
+      function(x) {
+        list(
+          n = zl_noise_normal(dims, "eps", offset),
+          u = zl_noise_uniform(dims, "tau", offset)
+        )
+      },
+      zl_params(),
+      list(a = 1)
+    )
     zl_forward(g, list(a = 1))
   }
   one <- draws(1L)
@@ -59,18 +67,35 @@ test_that("noise is drawn anew at each training step", {
   on.exit(zl_seed(old), add = TRUE)
   p <- zl_params()
   zl_param(p, "w", 3, init = zl_init_zeros())
-  g <- zl_graph(function(x) list(
-    loss = zl_sum(zl_param_tensor(p, "w") * zl_noise_normal(3, "eps")),
-    eps = zl_noise_normal(3, "eps")
-  ), p, list(a = 1), loss = "loss")
+  g <- zl_graph(
+    function(x) {
+      list(
+        loss = zl_sum(zl_param_tensor(p, "w") * zl_noise_normal(3, "eps")),
+        eps = zl_noise_normal(3, "eps")
+      )
+    },
+    p,
+    list(a = 1),
+    loss = "loss"
+  )
   tr <- zl_trainer(g, zl_sgd(lr = 1))
-  expect_identical(zl_forward(g, list(a = 1))$eps, zl_rng_normal(3, "eps", step = 0))
+  expect_identical(
+    zl_forward(g, list(a = 1))$eps,
+    zl_rng_normal(3, "eps", step = 0)
+  )
   zl_step(tr, list(a = 1))
   # the step's gradient is the step's noise
   expect_identical(zl_param_get(p, "w"), -zl_rng_normal(3, "eps", step = 1))
   zl_step(tr, list(a = 1))
-  expect_equal(zl_param_get(p, "w"), -zl_rng_normal(3, "eps", step = 1) - zl_rng_normal(3, "eps", step = 2), tolerance = 1e-6)
-  expect_identical(zl_forward(g, list(a = 1))$eps, zl_rng_normal(3, "eps", step = 2))
+  expect_equal(
+    zl_param_get(p, "w"),
+    -zl_rng_normal(3, "eps", step = 1) - zl_rng_normal(3, "eps", step = 2),
+    tolerance = 1e-6
+  )
+  expect_identical(
+    zl_forward(g, list(a = 1))$eps,
+    zl_rng_normal(3, "eps", step = 2)
+  )
 })
 
 test_that("reported losses are bit-identical at one, two and four threads", {
@@ -81,8 +106,15 @@ test_that("reported losses are bit-identical at one, two and four threads", {
   report <- function(threads) {
     local_threads(threads)
     g <- zl_graph(
-      function(x) list(ce = zl_cross_entropy(x$l, x$p), mse = zl_mse(x$l, x$p), mae = zl_mae(x$l, x$p)),
-      zl_params(), list(l = c(32, 256), p = c(32, 256))
+      function(x) {
+        list(
+          ce = zl_cross_entropy(x$l, x$p),
+          mse = zl_mse(x$l, x$p),
+          mae = zl_mae(x$l, x$p)
+        )
+      },
+      zl_params(),
+      list(l = c(32, 256), p = c(32, 256))
     )
     zl_forward(g, list(l = l, p = pr))
   }
@@ -106,8 +138,19 @@ test_that("zl_step() reports the per-row loss, the same at any thread count", {
     p <- zl_params()
     zl_param(p, "w", c(8, 4), init = zl_init_zeros())
     zl_param_set(p, "w", w0)
-    g <- zl_graph(function(i) list(loss = zl_cross_entropy(zl_crossprod(zl_param_tensor(p, "w"), i$x), i$y)),
-                  p, list(x = c(8, 64), y = c(4, 64)), loss = "loss")
+    g <- zl_graph(
+      function(i) {
+        list(
+          loss = zl_cross_entropy(
+            zl_crossprod(zl_param_tensor(p, "w"), i$x),
+            i$y
+          )
+        )
+      },
+      p,
+      list(x = c(8, 64), y = c(4, 64)),
+      loss = "loss"
+    )
     tr <- zl_trainer(g, zl_adamw(lr = 0.05))
     vapply(1:10, function(k) zl_step(tr, list(x = x, y = y)), numeric(1))
   }
@@ -120,8 +163,14 @@ test_that("zl_step() reports the per-row loss, the same at any thread count", {
 test_that("draws are checked", {
   expect_error(zl_rng_uniform(0, "a"), class = "zulm_shape_error")
   expect_error(zl_rng_uniform(2, ""), class = "zulm_invalid_argument")
-  expect_error(zl_rng_uniform(2, "a", step = -1), class = "zulm_invalid_argument")
-  expect_error(zl_rng_normal(2, "a", offset = 0.5), class = "zulm_invalid_argument")
+  expect_error(
+    zl_rng_uniform(2, "a", step = -1),
+    class = "zulm_invalid_argument"
+  )
+  expect_error(
+    zl_rng_normal(2, "a", offset = 0.5),
+    class = "zulm_invalid_argument"
+  )
   expect_error(zl_noise_normal(2, "a"), class = "zulm_invalid_argument")
 })
 
@@ -129,4 +178,14 @@ test_that("a zurand below table version 3 is refused", {
   expect_error(zulm:::zlm_check_zurand(2L), class = "zulm_companion_error")
   expect_invisible(zulm:::zlm_check_zurand(3L))
   expect_identical(zulm_info()$zurand_table_version >= 3L, TRUE)
+})
+
+test_that("zl_seed() takes seeds from 0 to .Machine$integer.max (#78)", {
+  old <- zl_seed(0)
+  on.exit(zl_seed(old), add = TRUE)
+  expect_s3_class(zl_seed(), "rng_key")
+  zl_seed(.Machine$integer.max)
+  for (s in list(-1, -.Machine$integer.max, .Machine$integer.max + 1, 2^53)) {
+    expect_error(zl_seed(s), class = "zulm_invalid_argument")
+  }
 })

@@ -773,3 +773,23 @@ test_that("a failed allocation saving or loading a trainer is zulm_memory_error 
   expect_identical(zl_param_get(b$p, "w"), zl_param_get(a$p, "w"))
   expect_identical(zl_step(b$tr, d), zl_step(a$tr, d))
 })
+
+test_that("AdamW's betas lie in [0, 1 - 2^-24], and the bound trains finite (#71)", {
+  bad <- list(
+    list(beta1 = 1),
+    list(beta2 = 1),
+    list(beta1 = 1.5),
+    list(beta2 = 1 - 1e-9)
+  )
+  for (b in bad) {
+    expect_error(do.call(zl_adamw, b), class = "zulm_invalid_argument")
+  }
+  withr::local_seed(71)
+  for (b in c(0, 1 - 2^-24)) {
+    p <- zl_params()
+    zl_param(p, "w", c(3, 1), init = zl_init_zeros())
+    tr <- zl_trainer(linear_graph(p), zl_adamw(beta1 = b, beta2 = b))
+    zl_step(tr, linear_data())
+    expect_true(all(is.finite(zl_param_get(p, "w"))))
+  }
+})

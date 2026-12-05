@@ -53,7 +53,7 @@ CI column shows `—`.
 | 17 | [Assurance](#stage-17--assurance) | quick | [#46](https://github.com/pedrobtz/zulm/issues/46) | [#62](https://github.com/pedrobtz/zulm/pull/62), [#63](https://github.com/pedrobtz/zulm/pull/63) | 2026-12-05 |
 | 18 | [Full CI](#stage-18--full-ci) | full | [#47](https://github.com/pedrobtz/zulm/issues/47) | [#66](https://github.com/pedrobtz/zulm/pull/66) | 2026-12-05 |
 | 19 | [v0.1.0 readiness, again](#stage-19--v010-readiness-again) | full | [#48](https://github.com/pedrobtz/zulm/issues/48) | | |
-| 20 | [Review](#stage-20--review) | full | [#49](https://github.com/pedrobtz/zulm/issues/49) | | |
+| 20 | [Review](#stage-20--review) | full | [#49](https://github.com/pedrobtz/zulm/issues/49) | [#111](https://github.com/pedrobtz/zulm/pull/111) | |
 
 Stages 1 to 7 are the training substrate, in dependency order with the
 riskiest first: Stage 1 is a go/no-go that can change the design before
@@ -1067,6 +1067,15 @@ submission is left.
   the release commit.
 - No pull request closes this issue: the review skills close it when
   both reviews are done.
+
+**Deviation (2026-12-05).** Stage 20 runs before Stage 19, which stays
+open until `zurand` is on CRAN: the maintainer chose to review first, so
+zulm can go to r-universe after the review. Stage 19's changes (the
+`Remotes:` field removed, `NEWS.md` and `cran-comments.md`, URLs and
+spelling) come after this review, and `pkg-cran-review` runs again then.
+The critical review of 724a0a3 filed #67 to #110; its blocking and
+required findings are sub-issues of #49, fixed in #111 except #83,
+which waits on the maintainer.
 
 **Design.** §15.
 

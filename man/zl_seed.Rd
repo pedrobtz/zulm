@@ -7,8 +7,8 @@
 zl_seed(seed = NULL)
 }
 \arguments{
-\item{seed}{\code{NULL} to get the key; a whole number, or a zurand
-\code{rng_key} of length one, to set it.}
+\item{seed}{\code{NULL} to get the key; a whole number from 0 to
+\code{.Machine$integer.max}, or a zurand \code{rng_key} of length one, to set it.}
 }
 \value{
 The session key; when setting, the previous key, invisibly.

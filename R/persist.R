@@ -23,7 +23,8 @@
 #'   `"bf16"`. Half-precision types halve the file and round each value.
 #' @param metadata A named list of key-value pairs to store with the
 #'   tensors: each value a character, integer, double or logical vector
-#'   without `NA`. Keys starting with `zulm.` are reserved.
+#'   without `NA`. Keys starting with `zulm.` and the key
+#'   `general.alignment` are reserved.
 #' @return `zl_save()` returns `path` invisibly. `zl_load()` returns a
 #'   parameter store whose `"metadata"` attribute is the file's metadata as
 #'   a named list.
@@ -96,6 +97,13 @@ zlm_check_metadata <- function(metadata) {
   if (any(startsWith(keys, "zulm."))) {
     zlm_abort(
       "Metadata keys starting with 'zulm.' are reserved.",
+      "zulm_invalid_argument"
+    )
+  }
+  # the GGUF writer owns the alignment and asserts on any other type (#79)
+  if ("general.alignment" %in% keys) {
+    zlm_abort(
+      "The metadata key 'general.alignment' is reserved.",
       "zulm_invalid_argument"
     )
   }

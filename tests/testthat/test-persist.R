@@ -202,3 +202,80 @@ test_that("a failed allocation saving or loading GGUF is zulm_memory_error (#55)
   )
   expect_gt(raised, 0L)
 })
+
+test_that("GGUF INT32 metadata of -2^31 reads as a number, not NA (#70)", {
+  p <- zl_params()
+  zl_param(p, "w", 2, init = zl_init_ones())
+  path <- withr::local_tempfile(fileext = ".gguf")
+  zl_save(p, path, metadata = list(kk = 7L, aa = c(7L, 5L)))
+  # the scalar follows its u32 type; the array's first element follows its
+  # u32 type, u32 element type and u64 count
+  path <- gguf_poke(path, "kk", after = 4L, value = NA_integer_)
+  path <- gguf_poke(path, "aa", after = 16L, value = NA_integer_)
+  meta <- attr(zl_load(path), "metadata")
+  expect_identical(meta$kk, -2^31)
+  expect_identical(meta$aa, c(-2^31, 5))
+})
+
+test_that("GGUF error messages carry no log record framing (#73)", {
+  path <- withr::local_tempfile(fileext = ".gguf")
+  writeBin(charToRaw("not a gguf file at all"), path)
+  err <- expect_error(zl_load(path), class = "zulm_file_error")
+  expect_false(grepl("\x1e", conditionMessage(err), fixed = TRUE))
+})
+
+test_that("GGUF tensor names are checked as zl_param() checks them (#77)", {
+  # a GGUF v3 file of one f32 tensor of two values named by `name`
+  one_tensor <- function(name, env = parent.frame()) {
+    u32 <- function(x) {
+      writeBin(as.integer(x), raw(), size = 4, endian = "little")
+    }
+    u64 <- function(x) c(u32(x), raw(4))
+    head <- c(
+      charToRaw("GGUF"),
+      u32(3),
+      u64(1),
+      u64(0),
+      u64(length(name)),
+      name,
+      u32(1),
+      u64(2),
+      u32(0),
+      u64(0)
+    )
+    path <- withr::local_tempfile(fileext = ".gguf", .local_envir = env)
+    writeBin(
+      c(
+        head,
+        raw((32 - length(head) %% 32) %% 32),
+        writeBin(c(1, 2), raw(), size = 4)
+      ),
+      path
+    )
+    path
+  }
+  ok <- one_tensor(charToRaw("w"))
+  expect_identical(zl_param_get(zl_load(ok), "w"), c(1, 2))
+  expect_error(zl_load(one_tensor(raw())), class = "zulm_file_error")
+  expect_error(
+    zl_load(one_tensor(as.raw(c(0x77, 0xff)))),
+    class = "zulm_file_error"
+  )
+  expect_error(
+    zl_load(one_tensor(as.raw(c(0xc0, 0x80)))),
+    class = "zulm_file_error"
+  )
+})
+
+test_that("the GGUF alignment key is refused before the writer sees it (#79)", {
+  p <- zl_params()
+  zl_param(p, "w", 2, init = zl_init_ones())
+  path <- withr::local_tempfile(fileext = ".gguf")
+  for (v in list(64L, 64, "64")) {
+    expect_error(
+      zl_save(p, path, metadata = list(general.alignment = v)),
+      class = "zulm_invalid_argument"
+    )
+  }
+  expect_false(file.exists(path))
+})

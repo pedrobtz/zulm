@@ -5,7 +5,8 @@
 #' each step multiplies the parameters by `1 - lr * weight_decay`.
 #'
 #' @param lr The learning rate, positive.
-#' @param beta1,beta2 AdamW's moment decay rates, in `[0, 1]`.
+#' @param beta1,beta2 AdamW's moment decay rates, in `[0, 1 - 2^-24]`: below
+#'   1 once rounded to f32.
 #' @param eps AdamW's denominator offset, non-negative.
 #' @param weight_decay In `[0, 1]`.
 #' @return An object of class `zl_optimizer`.
@@ -21,8 +22,8 @@ zl_adamw <- function(
   weight_decay = 0
 ) {
   zlm_check_lr(lr)
-  zlm_check_unit(beta1, "beta1")
-  zlm_check_unit(beta2, "beta2")
+  zlm_check_beta(beta1, "beta1")
+  zlm_check_beta(beta2, "beta2")
   zlm_check_number(eps, "eps", lower = 0)
   zlm_check_unit(weight_decay, "weight_decay")
   structure(
@@ -83,6 +84,19 @@ zlm_check_lr <- function(lr) {
     zlm_abort("`lr` must be positive.", "zulm_invalid_argument")
   }
   invisible(lr)
+}
+
+# AdamW divides by 1 - beta^t in f32: a beta that rounds to 1 turns every
+# parameter into NaN (#71). 1 - 2^-24 is the largest f32 below 1.
+zlm_check_beta <- function(x, what) {
+  zlm_check_number(x, what, lower = 0)
+  if (x > 1 - 2^-24) {
+    zlm_abort(
+      sprintf("`%s` must lie in [0, 1 - 2^-24].", what),
+      "zulm_invalid_argument"
+    )
+  }
+  invisible(x)
 }
 
 zlm_check_unit <- function(x, what) {
@@ -193,7 +207,7 @@ zl_trainer <- function(g, opt, accumulate = 1L, clip_norm = NULL) {
     if (clip_norm <= 0) {
       zlm_abort("`clip_norm` must be positive.", "zulm_invalid_argument")
     }
-    if (!"p07-opt-global-norm-clipping.patch" %in% zulm_info()$ggml_patches) {
+    if (!zlm_has_patch("p07-opt-global-norm-clipping.patch")) {
       zlm_abort(
         "`clip_norm` needs ggml patch P7 (global-norm clipping), which this build lacks.",
         "zulm_invalid_argument"
