@@ -15,8 +15,6 @@ zl_trainer(g, opt, accumulate = 1L, clip_norm = NULL)
 zl_step(tr, data, lr = NULL)
 
 zl_grad(tr, name)
-
-zl_reset(tr)
 ```
 
 ## Arguments
@@ -65,7 +63,7 @@ zl_reset(tr)
 
 `zl_trainer()` returns a trainer; `zl_step()` the loss, a number (`NULL`
 when `data` is an iterator whose stream has ended); `zl_grad()` an array
-of the parameter's dimensions; `zl_reset()` the trainer, invisibly.
+of the parameter's dimensions.
 
 ## Details
 
@@ -80,12 +78,12 @@ scales all gradients together so that their joint L2 norm is at most
 parameter, at the parameters' current values, on the inputs last written
 by `zl_step()` or
 [`zl_forward()`](https://pedrobtz.github.io/zulm/reference/zl_graph.md).
-`zl_reset()` zeroes the optimiser's state (AdamW's moments and step
-count).
 
-An optimiser's state is not saved by
-[`zl_save()`](https://pedrobtz.github.io/zulm/reference/zl_save.md), and
-if a step is interrupted the state is undefined: call `zl_reset()`
+[`zl_trainer_save()`](https://pedrobtz.github.io/zulm/reference/zl_trainer_save.md)
+saves a trainer's parameters and optimiser state, and
+[`zl_reset()`](https://pedrobtz.github.io/zulm/reference/zl_trainer_save.md)
+clears the state. If a step is interrupted the state is undefined: call
+[`zl_reset()`](https://pedrobtz.github.io/zulm/reference/zl_trainer_save.md)
 before going on.
 
 ## Examples

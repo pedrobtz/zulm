@@ -50,8 +50,10 @@ list.
 
 ## Details
 
-Only parameters are saved: the state of an optimiser is not, so training
-resumed from a loaded store starts with fresh optimiser state.
+To save a trainer with its optimiser state, use
+[`zl_trainer_save()`](https://pedrobtz.github.io/zulm/reference/zl_trainer_save.md).
+`zl_load()` reads the parameters of such a file and leaves out the
+optimiser state.
 
 Tensor dimensions follow R's order: a GGUF tensor of `ne = {d1, d2}` is
 an R matrix of `dim = c(d1, d2)`, which NumPy reads as an array of shape

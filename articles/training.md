@@ -162,6 +162,52 @@ identical(run(1), run(2))
 #> [1] TRUE
 ```
 
+## Saving and resuming
+
+[`zl_trainer_save()`](https://pedrobtz.github.io/zulm/reference/zl_trainer_save.md)
+writes a trainer’s parameters, its optimiser’s state (AdamW’s moments
+and step count) and the step that keys the graph’s noise to one GGUF
+file.
+[`zl_trainer_load()`](https://pedrobtz.github.io/zulm/reference/zl_trainer_save.md)
+restores the file into a trainer built the same way, and training goes
+on as if it had never stopped:
+
+``` r
+
+small <- function() {
+  zl_seed(7)
+  q <- zl_params()
+  zl_param(q, "w", c(8, 4))
+  h <- zl_graph(
+    function(x) list(loss = zl_mse(zl_crossprod(zl_param_tensor(q, "w"), x$a) + zl_noise_normal(c(4, 32), "e"), x$b)),
+    q,
+    inputs = list(a = c(8, 32), b = c(4, 32)),
+    loss = "loss"
+  )
+  zl_trainer(h, zl_adamw(lr = 1e-2))
+}
+batch <- function(i) list(a = matrix(sin(1:256 + i), 8), b = matrix(cos(1:128 * i), 4))
+path <- tempfile(fileext = ".gguf")
+
+whole <- small()
+losses <- vapply(1:20, function(i) zl_step(whole, batch(i)), 0)
+
+first <- small()
+before <- vapply(1:10, function(i) zl_step(first, batch(i)), 0)
+zl_trainer_save(first, path)
+second <- zl_trainer_load(small(), path)
+after <- vapply(11:20, function(i) zl_step(second, batch(i)), 0)
+identical(c(before, after), losses)
+#> [1] TRUE
+```
+
+[`zl_save()`](https://pedrobtz.github.io/zulm/reference/zl_save.md)
+keeps only the parameters: a trainer restored from them starts with
+fresh moments and takes different steps. A trainer is saved between
+updates, so with `accumulate = 4` after a multiple of four steps.
+[`zl_reset()`](https://pedrobtz.github.io/zulm/reference/zl_trainer_save.md)
+clears the optimiser’s state instead.
+
 ## Sampling
 
 To draw the next event’s values, integrate the learned velocity from

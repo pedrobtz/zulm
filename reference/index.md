@@ -112,8 +112,11 @@
 - [`zl_trainer()`](https://pedrobtz.github.io/zulm/reference/zl_trainer.md)
   [`zl_step()`](https://pedrobtz.github.io/zulm/reference/zl_trainer.md)
   [`zl_grad()`](https://pedrobtz.github.io/zulm/reference/zl_trainer.md)
-  [`zl_reset()`](https://pedrobtz.github.io/zulm/reference/zl_trainer.md)
   : Train a graph
+- [`zl_trainer_save()`](https://pedrobtz.github.io/zulm/reference/zl_trainer_save.md)
+  [`zl_trainer_load()`](https://pedrobtz.github.io/zulm/reference/zl_trainer_save.md)
+  [`zl_reset()`](https://pedrobtz.github.io/zulm/reference/zl_trainer_save.md)
+  : Save, load and reset a trainer's optimiser state
 - [`zulm-conditions`](https://pedrobtz.github.io/zulm/reference/zulm-conditions.md)
   : Conditions signalled by zulm
 - [`zulm_info()`](https://pedrobtz.github.io/zulm/reference/zulm_info.md)

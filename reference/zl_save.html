@@ -98,8 +98,9 @@ a named list.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p>Only parameters are saved: the state of an optimiser is not, so
-training resumed from a loaded store starts with fresh optimiser state.</p>
+    <p>To save a trainer with its optimiser state, use <code><a href="zl_trainer_save.html">zl_trainer_save()</a></code>.
+<code>zl_load()</code> reads the parameters of such a file and leaves out the
+optimiser state.</p>
 <p>Tensor dimensions follow R's order: a GGUF tensor of <code>ne = {d1, d2}</code>
 is an R matrix of <code>dim = c(d1, d2)</code>, which NumPy reads as an array of
 shape <code>(d2, d1)</code> holding the same bytes.</p>

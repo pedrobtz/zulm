@@ -121,7 +121,7 @@
   trains on one batch,
   [`zl_grad()`](https://pedrobtz.github.io/zulm/reference/zl_trainer.md)
   returns a parameter’s gradient, and
-  [`zl_reset()`](https://pedrobtz.github.io/zulm/reference/zl_trainer.md)
+  [`zl_reset()`](https://pedrobtz.github.io/zulm/reference/zl_trainer_save.md)
   clears the optimiser’s state.
   [`zl_tanh()`](https://pedrobtz.github.io/zulm/reference/zl-arith.md),
   [`zl_concat()`](https://pedrobtz.github.io/zulm/reference/zl-shape.md),
@@ -132,6 +132,18 @@
   and the loss is refused with `zulm_unsupported_backward`, naming it
   and its call.
 
+- [`zl_trainer_save()`](https://pedrobtz.github.io/zulm/reference/zl_trainer_save.md)
+  and
+  [`zl_trainer_load()`](https://pedrobtz.github.io/zulm/reference/zl_trainer_save.md)
+  save a trainer’s parameters and optimiser state (AdamW’s moments and
+  the step counts) to one GGUF file and restore it into a trainer built
+  the same way. Training resumed this way equals training that never
+  stopped, bit for bit. A file whose parameters, optimiser or
+  `accumulate` differ from the trainer’s, and a save in the middle of an
+  accumulation period, are refused.
+  [`zl_load()`](https://pedrobtz.github.io/zulm/reference/zl_save.md)
+  reads such a file’s parameters.
+
 - [`zl_graph()`](https://pedrobtz.github.io/zulm/reference/zl_graph.md)
   and
   [`zl_trainer()`](https://pedrobtz.github.io/zulm/reference/zl_trainer.md)
@@ -139,7 +151,8 @@
   over 128 MB, which R’s collector does not see.
 
 - The bundled ‘ggml’ carries patches for the gradients of `SUB` and
-  `DIV` with broadcasting, and for gradient clipping in ‘ggml-opt’.
+  `DIV` with broadcasting, for gradient clipping in ‘ggml-opt’, and for
+  reading and setting ‘ggml-opt’’s optimiser state.
 
 - A NaN reaching
   [`zl_softmax()`](https://pedrobtz.github.io/zulm/reference/zl-attention.md)
