@@ -64,3 +64,20 @@ test_that("the product is identical at one, two and four threads", {
   expect_identical(h[[1L]], h[[2L]])
   expect_identical(h[[1L]], h[[3L]])
 })
+
+test_that("a store and a graph from another variant are stale", {
+  usable <- zulm_info()$variants_usable
+  skip_if(length(usable) < 2L, "one usable variant")
+  withr::defer(zulm:::zlm_load_variant(NULL))
+  p <- zl_params()
+  zl_param(p, "w", 2, init = zl_init_ones())
+  g <- zl_graph(function(x) x$a + zl_param_tensor(p, "w"), p, list(a = 2))
+  zulm:::zlm_load_variant(setdiff(usable, zulm_info()$variant)[[1L]])
+  expect_error(zl_param_get(p, "w"), class = "zulm_stale_error")
+  expect_error(zl_param(p, "v", 2), class = "zulm_stale_error")
+  expect_error(zl_forward(g, list(a = 1:2)), class = "zulm_stale_error")
+  expect_error(
+    zl_graph(function(x) x$a + 1, p, list(a = 2)),
+    class = "zulm_stale_error"
+  )
+})
