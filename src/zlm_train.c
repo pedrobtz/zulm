@@ -630,6 +630,171 @@ static void opt_init_body(void *data) {
   j->t->opt = ggml_opt_init(j->params);
 }
 
+/* ---- the size of ggml-opt's training graphs ---------------------------- */
+
+/* ggml-opt builds its forward, gradient and optimiser graphs at
+   GGML_DEFAULT_GRAPH_SIZE nodes, and before each step copies the one it
+   runs into a context of as many tensors; it asserts when a graph is
+   larger, so a trainer is refused before ggml_opt_init() when one would
+   be (design §6.2). opt_size_body() builds the same graphs, as
+   ggml_opt_build() builds them, on a copy and at a size they cannot
+   outgrow: it counts their nodes and leaves, and the tensors ggml-opt
+   creates in its compute context. Keep it in step with ggml_opt_build() (src/ggml/src/ggml-opt.cpp,
+   patch P12's gradient clipping included). */
+struct opt_size_job {
+  zlm_graph *g;
+  struct ggml_tensor *loss;
+  int adamw, period;
+  struct ggml_context *ctx;   /* the copy, and what ggml-opt makes in ctx_compute */
+  struct ggml_context *ctx2;  /* what it makes in its static and CPU contexts */
+  size_t size_f, size;
+  int need;                   /* the largest graph's nodes and leaves */
+  int n_tensors;              /* the tensors made in ctx_compute */
+  struct ggml_tensor **accs, **mom; /* per node of gf: accumulators, moments */
+};
+
+static int count_tensors(struct ggml_context *ctx) {
+  int n = 0;
+  for (struct ggml_tensor *t = ggml_get_first_tensor(ctx); t != NULL; t = ggml_get_next_tensor(ctx, t)) n++;
+  return n;
+}
+
+/* ggml-opt copies the graph it runs into a context of GGML_DEFAULT_GRAPH_SIZE
+   tensors (ggml_opt_alloc()), one per node and per leaf */
+static int graph_need(const struct ggml_cgraph *gr) {
+  return gr->n_nodes + gr->n_leafs;
+}
+
+static void opt_size_body(void *data) {
+  struct opt_size_job *j = (struct opt_size_job *) data;
+  struct ggml_cgraph *g0 = ggml_new_graph_custom(j->ctx, j->size_f, false);
+  ggml_build_forward_expand(g0, j->loss);
+  struct ggml_tensor *in[1] = { j->loss }, *out[1];
+  /* ggml-opt's gf: the outputs' graph, then the loss over them */
+  struct ggml_cgraph *gf = zlm_graph_dup(j->ctx, g0, 1, in, out, (int) j->size, 1);
+  int before = count_tensors(j->ctx);
+  struct ggml_tensor *loss = ggml_sum(j->ctx2, out[0]);
+  ggml_set_output(loss);
+  ggml_set_loss(loss);
+  ggml_build_forward_expand(gf, loss);
+  int need = graph_need(gf);
+  int n = gf->n_nodes;
+  int accumulate = j->period != 1;
+  struct ggml_tensor **accs = j->accs, **mom = j->mom;
+  for (int i = 0; i < n; i++) {
+    struct ggml_tensor *node = gf->nodes[i];
+    int param = (node->flags & GGML_TENSOR_FLAG_PARAM) != 0;
+    if ((accumulate && param) || (node->flags & GGML_TENSOR_FLAG_LOSS)) {
+      accs[i] = ggml_new_tensor(j->ctx2, GGML_TYPE_F32, GGML_MAX_DIMS, node->ne);
+    }
+    if (j->adamw && param) {
+      mom[2 * i] = ggml_new_tensor(j->ctx2, GGML_TYPE_F32, GGML_MAX_DIMS, node->ne);
+      mom[2 * i + 1] = ggml_new_tensor(j->ctx2, GGML_TYPE_F32, GGML_MAX_DIMS, node->ne);
+    }
+  }
+  struct ggml_cgraph *gb_grad = ggml_graph_dup(j->ctx, gf, true);
+  ggml_build_backward_expand(j->ctx, gb_grad, accs);
+  if (graph_need(gb_grad) > need) need = graph_need(gb_grad);
+  struct ggml_cgraph *gb_opt = ggml_graph_dup(j->ctx, gb_grad, true);
+  struct ggml_tensor *step_params = ggml_new_tensor_1d(j->ctx2, GGML_TYPE_F32, j->adamw ? 7 : 2);
+  struct ggml_tensor *clip = ggml_new_tensor_1d(j->ctx2, GGML_TYPE_F32, 1);
+  ggml_set_input(step_params);
+  ggml_set_input(clip);
+  struct ggml_tensor *sumsq = NULL;
+  for (int i = n - 1; i >= 0; i--) {
+    struct ggml_tensor *node = gb_opt->nodes[i];
+    struct ggml_tensor *grad = ggml_graph_get_grad(gb_opt, node);
+    if (grad && (node->flags & GGML_TENSOR_FLAG_PARAM)) {
+      if (!ggml_is_contiguous(grad) || grad->nb[0] != ggml_type_size(grad->type)) grad = ggml_cont(j->ctx, grad);
+      struct ggml_tensor *s = ggml_sum(j->ctx, ggml_sqr(j->ctx, grad));
+      sumsq = sumsq ? ggml_add(j->ctx, sumsq, s) : s;
+    }
+  }
+  struct ggml_tensor *scale = NULL;
+  if (sumsq) {
+    struct ggml_tensor *norm = ggml_sqrt(j->ctx, sumsq);
+    struct ggml_tensor *excess = ggml_relu(j->ctx, ggml_sub(j->ctx, norm, clip));
+    scale = ggml_div(j->ctx, clip, ggml_add(j->ctx, clip, excess));
+  }
+  for (int i = n - 1; i >= 0; i--) {
+    struct ggml_tensor *node = gb_opt->nodes[i];
+    struct ggml_tensor *grad = ggml_graph_get_grad(gb_opt, node);
+    if (grad && (node->flags & GGML_TENSOR_FLAG_PARAM)) {
+      if (scale) {
+        int dense = ggml_is_contiguous(grad) && grad->nb[0] == ggml_type_size(grad->type);
+        grad = ggml_mul(j->ctx, dense ? grad : ggml_cont(j->ctx, grad), scale);
+      }
+      struct ggml_tensor *st = j->adamw
+                                 ? ggml_opt_step_adamw(j->ctx, node, grad, mom[2 * i], mom[2 * i + 1], step_params)
+                                 : ggml_opt_step_sgd(j->ctx, node, grad, step_params);
+      ggml_build_forward_expand(gb_opt, st);
+    }
+  }
+  if (graph_need(gb_opt) > need) need = graph_need(gb_opt);
+  j->need = need;
+  j->n_tensors = count_tensors(j->ctx) - before;
+}
+
+/* Returns the tensors ggml-opt will make in its compute context, or
+   raises zulm_invalid_argument when its graphs would outgrow
+   GGML_DEFAULT_GRAPH_SIZE. */
+static int trainer_size_check(zlm_graph *g, struct ggml_tensor *loss, int n_params, int adamw, int period) {
+  struct opt_size_job j;
+  memset(&j, 0, sizeof j);
+  j.g = g;
+  j.loss = loss;
+  j.adamw = adamw;
+  j.period = period;
+  j.size_f = ZLM_GRAPH_SIZE(g);
+  /* room the graphs cannot outgrow: the backward pass adds a few nodes
+     per node (a product with a parameter on both sides, five), and the
+     optimiser about eight per parameter; the contexts hold metadata only */
+  j.size = 8 * j.size_f + 8 * (size_t) n_params + 64;
+  size_t n_t = j.size_f + 2 * j.size;
+  struct ggml_init_params p = {
+    n_t * ggml_tensor_overhead() + ggml_graph_overhead_custom(j.size_f, false) +
+      3 * ggml_graph_overhead_custom(j.size, true),
+    NULL, true
+  };
+  struct ggml_init_params p2 = { (4 * (size_t) j.size_f + 16) * ggml_tensor_overhead(), NULL, true };
+  j.ctx = ggml_init(p);
+  j.ctx2 = ggml_init(p2);
+  /* gf holds the forward graph's nodes and the loss */
+  j.accs = (struct ggml_tensor **) calloc(j.size_f + 1, sizeof *j.accs);
+  j.mom = (struct ggml_tensor **) calloc(2 * (j.size_f + 1), sizeof *j.mom);
+  if (j.ctx == NULL || j.ctx2 == NULL || j.accs == NULL || j.mom == NULL) {
+    if (j.ctx) ggml_free(j.ctx);
+    if (j.ctx2) ggml_free(j.ctx2);
+    free(j.accs);
+    free(j.mom);
+    zlm_raise("zulm_memory_error", R_NilValue, "Out of memory sizing the training graphs.");
+  }
+  char msg[2048] = "";
+  int st = zlm_guarded(opt_size_body, &j, msg, sizeof msg);
+  ggml_free(j.ctx);
+  ggml_free(j.ctx2);
+  free(j.accs);
+  free(j.mom);
+  if (st != ZLM_STATUS_OK) {
+    zlm_raise(st == ZLM_STATUS_ENGINE ? "zulm_engine_error" : "zulm_internal_error", R_NilValue,
+              "ggml could not size the training graphs: %s", msg);
+  }
+  if (j.need > GGML_DEFAULT_GRAPH_SIZE) {
+    SEXP extra = PROTECT(Rf_allocVector(VECSXP, 2));
+    SEXP nm = PROTECT(Rf_allocVector(STRSXP, 2));
+    SET_VECTOR_ELT(extra, 0, Rf_ScalarInteger(j.need));
+    SET_VECTOR_ELT(extra, 1, Rf_ScalarInteger(GGML_DEFAULT_GRAPH_SIZE));
+    SET_STRING_ELT(nm, 0, Rf_mkChar("nodes"));
+    SET_STRING_ELT(nm, 1, Rf_mkChar("limit"));
+    Rf_setAttrib(extra, R_NamesSymbol, nm);
+    zlm_raise("zulm_invalid_argument", extra,
+              "Training this graph needs %d graph nodes (operations and leaves); ggml-opt holds at "
+              "most %d. Use fewer operations between the parameters and the loss.",
+              j.need, GGML_DEFAULT_GRAPH_SIZE);
+  }
+  return j.n_tensors;
+}
+
 /* zlm_trainer_new(gptr, loss handle, optimizer, pars, accumulate, clip,
    threads): pars = c(lr, beta1, beta2, eps, weight_decay). */
 SEXP zlm_trainer_new(SEXP gptr, SEXP loss_h, SEXP optimizer, SEXP pars, SEXP accumulate,
@@ -648,6 +813,8 @@ SEXP zlm_trainer_new(SEXP gptr, SEXP loss_h, SEXP optimizer, SEXP pars, SEXP acc
   if (need > g->max_bytes) {
     zlm_raise_memory(need, g->max_bytes, "Training (parameters, gradients and optimiser state)");
   }
+  int adamw = strcmp(CHAR(STRING_ELT(optimizer, 0)), "adamw") == 0;
+  int n_compute = trainer_size_check(g, loss, n_params, adamw, Rf_asInteger(accumulate));
   zlm_trainer *t = (zlm_trainer *) calloc(1, sizeof *t);
   if (t == NULL) zlm_raise("zulm_memory_error", R_NilValue, "Out of memory creating a trainer.");
   SEXP tptr = PROTECT(R_MakeExternalPtr(t, trainer_tag(), gptr));
@@ -655,7 +822,6 @@ SEXP zlm_trainer_new(SEXP gptr, SEXP loss_h, SEXP optimizer, SEXP pars, SEXP acc
   t->g = g;
   t->loss = loss;
   const double *pp = REAL(pars);
-  int adamw = strcmp(CHAR(STRING_ELT(optimizer, 0)), "adamw") == 0;
   t->adamw = adamw;
   t->accumulate = Rf_asInteger(accumulate);
   t->pars = ggml_opt_get_default_optimizer_params(NULL);
@@ -683,9 +849,11 @@ SEXP zlm_trainer_new(SEXP gptr, SEXP loss_h, SEXP optimizer, SEXP pars, SEXP acc
   j.params = ggml_opt_default_params(t->sched, GGML_OPT_LOSS_TYPE_SUM);
   /* a context of the trainer's own for ggml-opt's gradients and steps:
      its graphs are GGML_DEFAULT_GRAPH_SIZE nodes, three of them, and the
-     backward pass and the optimiser add a few tensors per node */
+     tensors the backward pass and the optimiser add, as counted above */
+  size_t n_opt = (size_t) n_compute + 16;
+  if (n_opt < (size_t) 4 * GGML_DEFAULT_GRAPH_SIZE) n_opt = (size_t) 4 * GGML_DEFAULT_GRAPH_SIZE;
   struct ggml_init_params po = {
-    (size_t) 4 * GGML_DEFAULT_GRAPH_SIZE * ggml_tensor_overhead() +
+    n_opt * ggml_tensor_overhead() +
       3 * ggml_graph_overhead_custom(GGML_DEFAULT_GRAPH_SIZE, true),
     NULL, true
   };

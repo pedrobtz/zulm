@@ -962,7 +962,14 @@ patch (§9.3) lands upstream:
   `ggml_opt_init()` builds its forward graph at
   `GGML_DEFAULT_GRAPH_SIZE`, so a trained graph has at most 2048 nodes
   between its parameters and its loss; an inference graph has no such
-  limit. `zl_grad()` does not read `ggml-opt`'s gradients, which with
+  limit. *Decided 2026-12-05:* a training graph past that limit is
+  refused with `zulm_invalid_argument` before `ggml-opt` sees it;
+  maintainer's decision (#56). `zl_trainer()` builds `ggml-opt`'s
+  forward, gradient and optimiser graphs on a copy, as
+  `ggml_opt_build()` builds them, and refuses when one would hold more
+  than 2048 nodes and leaves: `ggml_opt_alloc()` copies the graph of
+  each step into a context of that many tensors. The condition carries
+  `nodes`, the count needed, and `limit`. `zl_grad()` does not read `ggml-opt`'s gradients, which with
   `accumulate = 1` exist only inside its private graph copies: it
   builds a backward graph of its own on a copy of the forward graph with
   `ggml_build_backward_expand()`, allocates it with the graph allocator
