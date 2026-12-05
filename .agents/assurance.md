@@ -128,7 +128,7 @@ One row per limit the package enforces. "Straddled by" is the test of
 | Parameter names | bytes (UTF-8), 1 to 63 | tests/testthat/test-hostile.R: "store arguments are checked" |
 | Parameter names in a trainer-state file | bytes, at most 52 | tests/testthat/test-train.R: "trainer-state arguments and parameter names are checked" |
 | A view's offset on a gradient path (`ggml_acc()`) | bytes, under 2^30 | tests/testthat/test-train.R: "a view's gradient at an offset of 2^30 bytes is refused, and one below it is not (#52)" |
-| `GGML_DEFAULT_GRAPH_SIZE`, a training graph's nodes | nodes, forward and backward | gap #56 |
+| `GGML_DEFAULT_GRAPH_SIZE`, a training graph's nodes | nodes and leaves of ggml-opt's largest graph, at most 2048 | tests/testthat/test-train.R: "training graphs past ggml-opt's 2048 nodes are refused, and one at it trains (#56)" |
 | Threads (`zl_threads()`) | threads: the cores, 2 under `_R_CHECK_LIMIT_CORES_` | tests/testthat/test-threads.R: "a request is capped at the cores, and at 2 while R CMD check limits cores" |
 | Threads, the fixed cap of 512 | threads | n/a: binds only past 512 cores |
 | Index inputs (`zl_int()`) | values, int32 | tests/testthat/test-hostile.R: "index values convert to int32 and refuse NA" |

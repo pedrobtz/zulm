@@ -61,7 +61,9 @@
   `zl_tanh()`, `zl_concat()`, `zl_tri()` and `zl_causal_mask()` have
   gradients. An operation without a gradient between a parameter and the
   loss is refused with `zulm_unsupported_backward`, naming it and its
-  call.
+  call. A graph whose training graphs would hold more than the 2048
+  nodes 'ggml-opt' allows is refused with `zulm_invalid_argument` before
+  'ggml-opt' sees it (#56).
 
 * `zl_trainer_save()` and `zl_trainer_load()` save a trainer's parameters
   and optimiser state (AdamW's moments and the step counts) to one GGUF

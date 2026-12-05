@@ -191,6 +191,47 @@ test_that("a view's gradient at an offset of 2^30 bytes is refused, and one belo
   expect_s3_class(zl_trainer(at(2^28 - 1), zl_sgd()), "zl_trainer")
 })
 
+test_that("training graphs past ggml-opt's 2048 nodes are refused, and one at it trains (#56)", {
+  # ggml-opt copies the graph of each step into a context of 2048 tensors,
+  # one per node and leaf. With 405 products by w, `extra` products of a
+  # constant branch by 2 take the training graph from 2048 to 2049 (found
+  # by search, and 2049 aborts the process without the check).
+  make <- function(chain, extra) {
+    p <- zl_params()
+    zl_param(p, "w", 1, init = zl_init_ones())
+    zl_graph(
+      function(x) {
+        h <- x$x
+        for (i in seq_len(chain)) {
+          h <- h * zl_param_tensor(p, "w")
+        }
+        u <- x$x
+        for (i in seq_len(extra)) {
+          u <- u * 2
+        }
+        list(loss = zl_sum(h * u))
+      },
+      p,
+      list(x = 2),
+      loss = "loss"
+    )
+  }
+  tr <- zl_trainer(make(405, 5), zl_sgd(lr = 1e-3))
+  expect_true(is.finite(zl_step(tr, list(x = c(1, 1)))))
+  err <- expect_error(
+    zl_trainer(make(405, 6), zl_sgd(lr = 1e-3)),
+    class = "zulm_invalid_argument"
+  )
+  expect_identical(err$nodes, 2049L)
+  expect_identical(err$limit, 2048L)
+  # far over: a forward graph of more than 2048 nodes
+  err <- expect_error(
+    zl_trainer(make(2100, 0), zl_adamw()),
+    class = "zulm_invalid_argument"
+  )
+  expect_gt(err$nodes, 2048L)
+})
+
 test_that("a weight broadcast over b's fourth dimension is refused", {
   p <- zl_params()
   zl_param(p, "a", c(4, 3, 2))
