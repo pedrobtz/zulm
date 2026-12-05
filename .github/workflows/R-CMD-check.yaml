@@ -25,11 +25,14 @@ jobs:
       profile: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'full-ci') && 'quick' || 'full' }}
       # The default runners plus x86-64 macOS: CRAN builds Intel macOS
       # binaries with Apple clang, the CPU-dispatch route of design §13.1
-      # that no other leg exercises.
+      # that no other leg exercises. Windows on R-devel is the combination
+      # CRAN's own Windows R-devel check runs, which the containers (Linux)
+      # do not cover; it runs in the full profile only.
       runners: |
         [{"os": "macos-latest", "r": "release"},
          {"os": "macos-15-intel", "r": "release"},
          {"os": "windows-latest", "r": "release"},
+         {"os": "windows-latest", "r": "devel"},
          {"os": "ubuntu-latest", "r": "release"},
          {"os": "ubuntu-latest", "r": "oldrel-1"}]
       # CRAN's NOSUGGESTS flavour, in the full profile: the package must
