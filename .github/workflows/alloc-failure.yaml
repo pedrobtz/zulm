@@ -1,0 +1,47 @@
+# Allocation-failure injection (r-actions alloc-failure.yml): each phase of
+# tools/alloc-exercise.R runs once per allocation it makes, with that one
+# allocation failed, and must end in an R error, never a signal. The floor
+# of each sweep is the same script stopped before its phase, so the sweep
+# starts at the phase's first allocation.
+#
+# Full profile only: the job installs every variant with one compiler
+# process (about four minutes) before it sweeps, so it cannot meet the quick
+# profile's five minutes. It runs when dispatched, as in the full run before
+# submission, and on a pull request labelled full-ci. No schedule.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  workflow_dispatch:
+
+name: alloc-failure
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  alloc-failure:
+    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'full-ci') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        phase: [store, graph, train, files]
+    name: alloc-failure (${{ matrix.phase }})
+    uses: pedrobtz/r-actions/.github/workflows/alloc-failure.yml@v1
+    with:
+      run: R_ENABLE_JIT=0 Rscript tools/alloc-exercise.R ${{ matrix.phase }} run
+      baseline-run: R_ENABLE_JIT=0 Rscript tools/alloc-exercise.R ${{ matrix.phase }} setup
+      # every allocation of the phase: the largest, files, makes about 1 600
+      max-allocations: 2000
+      # zulm's own refusal, or R's when the failed allocation is R's
+      expect-pattern: "zulm_memory_error|cannot allocate|could not allocate|memory exhausted|allocation of .* failed"
+      # R's own crashes on a failed allocation, outside zulm's code: its
+      # regex engine, gzfile() and read.dcf() (zulm_info() reads the build
+      # record with it)
+      ignore-crash-pattern: "^ 1: (grepl?|sub|gsub|regexpr|strsplit|gzfile|read\\.dcf)\\("
+      # the runs whose failure zulm itself reported
+      target-pattern: "zulm_memory_error"
+      timeout-minutes: 60
