@@ -9,6 +9,7 @@ GFLOP
 GGUF
 Hutter
 LibTorch
+llamafile
 Loshchilov
 MLP's
 NumPy
@@ -37,6 +38,7 @@ softmax
 tanh
 unclassed
 vendored
+YaRN
 zuflow
 zulm's
 zurand
