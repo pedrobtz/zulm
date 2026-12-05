@@ -1068,6 +1068,14 @@ submission is left.
 - No pull request closes this issue: the review skills close it when
   both reviews are done.
 
+**Deviation (2026-12-05).** Stage 20 runs before Stage 19, which stays
+open until `zurand` is on CRAN: the maintainer chose to review first, so
+zulm can go to r-universe after the review. Stage 19's changes (the
+`Remotes:` field removed, `NEWS.md` and `cran-comments.md`, URLs and
+spelling) come after this review, and `pkg-cran-review` runs again then.
+The critical review of 724a0a3 filed #67 to #110; its blocking and
+required findings are sub-issues of #49.
+
 **Design.** §15.
 
 ## After 0.1.0

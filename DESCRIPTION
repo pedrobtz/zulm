@@ -21,9 +21,9 @@ Description: Builds computation graphs of tensors in R, runs them on the
     times; the same operations train small and medium neural networks
     with the AdamW (Loshchilov and Hutter (2019)
     <doi:10.48550/arXiv.1711.05101>) and SGD optimisers and run
-    pretrained transformer checkpoints read from 'GGUF' or 'safetensors'
-    files. Results
-    reproduce bit for bit at a fixed seed whatever the thread count.
+    pretrained transformer checkpoints read from GGUF or safetensors
+    files. Results reproduce bit for bit at a fixed seed whatever the
+    thread count.
     A versioned C interface lets other packages build models on top.
 License: MIT + file LICENSE
 URL: https://github.com/pedrobtz/zulm, https://pedrobtz.github.io/zulm/
