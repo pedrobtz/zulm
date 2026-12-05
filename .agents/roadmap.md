@@ -50,7 +50,7 @@ CI column shows `—`.
 | 14 | [v0.1.0 readiness](#stage-14--v010-readiness) | — | [#16](https://github.com/pedrobtz/zulm/issues/16) | [#36](https://github.com/pedrobtz/zulm/pull/36) | 2026-10-16 |
 | 15 | [ggml v1.2.0](#stage-15--ggml-v120) | full | [#44](https://github.com/pedrobtz/zulm/issues/44) | [#51](https://github.com/pedrobtz/zulm/pull/51) | 2026-12-04 |
 | 16 | [Optimiser state and exact resumption](#stage-16--optimiser-state-and-exact-resumption) | full | [#45](https://github.com/pedrobtz/zulm/issues/45) | [#53](https://github.com/pedrobtz/zulm/pull/53) | 2026-12-04 |
-| 17 | [Assurance](#stage-17--assurance) | quick | [#46](https://github.com/pedrobtz/zulm/issues/46) | | 2026-12-05 |
+| 17 | [Assurance](#stage-17--assurance) | quick | [#46](https://github.com/pedrobtz/zulm/issues/46) | [#62](https://github.com/pedrobtz/zulm/pull/62) | 2026-12-05 |
 | 18 | [Full CI](#stage-18--full-ci) | full | [#47](https://github.com/pedrobtz/zulm/issues/47) | | |
 | 19 | [v0.1.0 readiness, again](#stage-19--v010-readiness-again) | full | [#48](https://github.com/pedrobtz/zulm/issues/48) | | |
 | 20 | [Review](#stage-20--review) | full | [#49](https://github.com/pedrobtz/zulm/issues/49) | | |
@@ -934,7 +934,9 @@ thread cap; the graph cache's cap; a store and a graph from another
 variant; an iterator and a graph cache restored from `saveRDS()`;
 objects made before a fork; the view-offset refusal (#52); and the
 safetensors and trainer-state files zulm writes, read by the
-`safetensors` and `gguf` Python packages in `interop`. Deviations:
+`safetensors` and `gguf` Python packages in `interop`. The fuzz
+`reach-floor`s are 38% (graph), 30% (files) and 8% (arrow) of the
+lines, a little under the quick run's 41.3%, 32.6% and 9.4%. Deviations:
 - `alloc-failure` runs in the full profile only (dispatch or
   `full-ci`), not on every pull request: it installs every variant with
   one compiler process, about four minutes, before it sweeps, which the

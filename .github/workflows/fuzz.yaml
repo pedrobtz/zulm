@@ -39,7 +39,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [{ name: graph, n: 1 }, { name: files, n: 2 }, { name: arrow, n: 3 }]
+        # floor: a little under the reach of the corpus on the quick run of
+        # pull request #62 (graph 41.3%, files 32.6%, arrow 9.4% of the lines)
+        target:
+          [
+            { name: graph, n: 1, floor: 38 },
+            { name: files, n: 2, floor: 30 },
+            { name: arrow, n: 3, floor: 8 },
+          ]
     name: fuzz (${{ matrix.target.name }})
     uses: pedrobtz/r-actions/.github/workflows/fuzz.yml@v1
     with:
@@ -63,5 +70,6 @@ jobs:
         -DGGML_SCHED_MAX_SPLIT_INPUTS=4 -pthread
       seed-corpus: tools/fuzz/seeds/${{ matrix.target.name }}
       libfuzzer-args: -rss_limit_mb=4096 -max_len=4096
+      reach-floor: ${{ matrix.target.floor }}
       max-total-time: ${{ (inputs.full || contains(github.event.pull_request.labels.*.name, 'full-ci')) && 3600 || 60 }}
       timeout-minutes: 90
