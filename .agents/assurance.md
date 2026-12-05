@@ -53,6 +53,13 @@ call to r-actions.
   crash, a sanitizer report, `zulm_engine_error`, `zulm_internal_error`
   or an R error without a zulm class. Value oracles in the targets are
   #58.
+- Variant sets (design §13.1): `x86_64` is built on the Linux, macOS
+  and Windows legs; `neon` by Apple clang on arm64 macOS and by GCC on
+  the Linux arm64 row of R-CMD-check.yaml, where
+  tests/testthat/test-variants.R: "the architecture's variants are
+  installed" asserts the set. `generic` and `native_generic` are built
+  by no leg and are unverified, the maintainer's decision of 2026-12-05
+  (#83).
 - `sanitizers`, `valgrind` and the hour-long fuzz runs are in the full
   profile only (CLAUDE.md, "Quick checks, a full run before submission").
 
