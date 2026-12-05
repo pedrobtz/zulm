@@ -41,6 +41,8 @@
 #define ZLM_CTX_FIRST 256
 #define ZLM_CTX_MAX 65536
 #define ZLM_CTX_SLACK 32
+/* 2^62 bytes: no tensor of a graph may be larger (#67, #68) */
+#define ZLM_MAX_TENSOR_BYTES 4.611686018427388e18
 
 static SEXP graph_tag(void) {
   static SEXP tag = NULL;
@@ -206,9 +208,13 @@ SEXP zlm_graph_new(SEXP sptr, SEXP names, SEXP dims, SEXP types, SEXP max_bytes,
     SEXP d = VECTOR_ELT(dims, i);
     rank[i] = (int) Rf_xlength(d);
     double total = 1;
+    for (int k = 0; k < rank[i]; k++) total *= REAL(d)[k];
+    /* bounded before the casts and before ggml multiplies them (#68) */
+    if (total * 4 > ZLM_MAX_TENSOR_BYTES) {
+      zlm_raise("zulm_shape_error", R_NilValue, "Input %d has too many elements.", i + 1);
+    }
     for (int k = 0; k < GGML_MAX_DIMS; k++) {
       ne[i][k] = k < rank[i] ? (int64_t) REAL(d)[k] : 1;
-      total *= (double) ne[i][k];
     }
     tp[i] = strcmp(CHAR(STRING_ELT(types, i)), "i32") == 0 ? GGML_TYPE_I32 : GGML_TYPE_F32;
     bytes += total * 4 + 64;
@@ -595,6 +601,26 @@ static void need_f32(const char *op, const struct ggml_tensor *t) {
 
 static int64_t n_el(const struct ggml_tensor *t) { return ggml_nelements(t); }
 
+/* The largest tensor a graph may hold, in bytes: its memory cap, and at
+   most 2^62, so ggml's size_t byte counts cannot wrap (#67). */
+static double size_limit(const zlm_graph *g) {
+  return g->max_bytes < ZLM_MAX_TENSOR_BYTES ? g->max_bytes : ZLM_MAX_TENSOR_BYTES;
+}
+
+/* Refuses a tensor of dimensions ne and element size es that cannot fit,
+   computed in double before ggml multiplies them (#67). */
+static void check_size(const zlm_graph *g, const double ne[GGML_MAX_DIMS], double es,
+                       const char *what) {
+  double bytes = es;
+  for (int k = 0; k < GGML_MAX_DIMS; k++) bytes *= ne[k];
+  double limit = size_limit(g);
+  if (bytes > limit) zlm_raise_memory(bytes, limit, what);
+}
+
+static double prod4(const int *ip) {
+  return (double) ip[0] * (double) ip[1] * (double) ip[2] * (double) ip[3];
+}
+
 /* Validation of every operation: what the ggml builder or CPU kernel
    would assert, refused here first. */
 static void validate(zlm_opjob *j, SEXP call) {
@@ -606,6 +632,8 @@ static void validate(zlm_opjob *j, SEXP call) {
     if (a->ne[0] != b->ne[0]) shape_error(call, op, a, b, "the first dimensions differ");
     if (b->ne[2] % a->ne[2] != 0 || b->ne[3] % a->ne[3] != 0)
       shape_error(call, op, a, b, "the batch dimensions of b are not multiples of a's");
+    double ne[GGML_MAX_DIMS] = { a->ne[1], b->ne[1], b->ne[2], b->ne[3] };
+    check_size(j->g, ne, 4, "The result of crossprod");
     return;
   }
   if (strcmp(op, "get_rows") == 0) {
@@ -662,8 +690,8 @@ static void validate(zlm_opjob *j, SEXP call) {
   }
   if (strcmp(op, "reshape") == 0 && a->type == GGML_TYPE_I32) {
     /* an index input may be reshaped (a view): zl_embedding() flattens */
-    int64_t n = (int64_t) j->ip[0] * j->ip[1] * j->ip[2] * j->ip[3];
-    if (n != n_el(a)) shape_error(call, op, a, NULL, "the new dimensions hold a different number of elements");
+    if (prod4(j->ip) != (double) n_el(a))
+      shape_error(call, op, a, NULL, "the new dimensions hold a different number of elements");
     return;
   }
   need_f32(op, a);
@@ -673,6 +701,8 @@ static void validate(zlm_opjob *j, SEXP call) {
       if (j->ip[k] < 1 || j->ip[k] % a->ne[k] != 0)
         shape_error(call, op, a, NULL, "each new dimension must be a multiple of x's");
     }
+    double ne[GGML_MAX_DIMS] = { j->ip[0], j->ip[1], j->ip[2], j->ip[3] };
+    check_size(j->g, ne, 4, "The result of repeat");
     return;
   }
   if (strcmp(op, "add") == 0 || strcmp(op, "mul") == 0 || strcmp(op, "sub") == 0 ||
@@ -682,17 +712,23 @@ static void validate(zlm_opjob *j, SEXP call) {
   } else if (strcmp(op, "swiglu") == 0 || strcmp(op, "cross_entropy") == 0) {
     if (!ggml_are_same_shape(a, b)) shape_error(call, op, a, b, "the shapes differ");
   } else if (strcmp(op, "reshape") == 0) {
-    int64_t n = (int64_t) j->ip[0] * j->ip[1] * j->ip[2] * j->ip[3];
-    if (n != n_el(a)) shape_error(call, op, a, NULL, "the new dimensions hold a different number of elements");
+    if (prod4(j->ip) != (double) n_el(a))
+      shape_error(call, op, a, NULL, "the new dimensions hold a different number of elements");
   } else if (strcmp(op, "view") == 0) {
-    int64_t n = (int64_t) j->ip[0] * j->ip[1] * j->ip[2] * j->ip[3];
-    if (j->p[0] < 0 || (double) n + j->p[0] > (double) n_el(a))
+    if (j->p[0] < 0 || prod4(j->ip) + j->p[0] > (double) n_el(a))
       shape_error(call, op, a, NULL, "the view reaches past the end of x");
   } else if (strcmp(op, "concat") == 0) {
     for (int k = 0; k < GGML_MAX_DIMS; k++) {
       if (k != j->ip[0] && a->ne[k] != b->ne[k])
         shape_error(call, op, a, b, "the shapes differ outside the concatenation axis");
     }
+    double ne[GGML_MAX_DIMS] = { a->ne[0], a->ne[1], a->ne[2], a->ne[3] };
+    ne[j->ip[0]] += (double) b->ne[j->ip[0]];
+    check_size(j->g, ne, 4, "The result of concat");
+  } else if (strcmp(op, "pad") == 0) {
+    double ne[GGML_MAX_DIMS];
+    for (int k = 0; k < GGML_MAX_DIMS; k++) ne[k] = (double) a->ne[k] + j->ip[k];
+    check_size(j->g, ne, 4, "The result of pad");
   } else if (strcmp(op, "tri") == 0) {
     if (a->ne[0] != a->ne[1]) shape_error(call, op, a, NULL, "x must hold square matrices");
   } else if (strcmp(op, "softmax") == 0 && b != NULL) {
@@ -752,6 +788,11 @@ SEXP zlm_op(SEXP gptr, SEXP op, SEXP ha, SEXP hb, SEXP num, SEXP ints, SEXP call
     g->state = ZLM_GRAPH_FAILED;
     zlm_raise(status == ZLM_STATUS_MEMORY ? "zulm_memory_error" : "zulm_internal_error", R_NilValue,
               "Building %s failed: %s", j.op, msg[0] ? msg : "unknown operation");
+  }
+  {
+    double ne[GGML_MAX_DIMS] = { j.out->ne[0], j.out->ne[1], j.out->ne[2], j.out->ne[3] };
+    check_size(g, ne, (double) ggml_type_size(j.out->type) / ggml_blck_size(j.out->type),
+               "The result of an operation");
   }
   record_call(g, gptr, call);
   if (strcmp(j.op, "set_rows") == 0) {
@@ -827,6 +868,7 @@ SEXP zlm_noise(SEXP gptr, SEXP key, SEXP dist, SEXP offset, SEXP dims, SEXP call
   j.g = g;
   j.op = "noise";
   j.ud = nz;
+  check_size(g, REAL(dims), 4, "The noise");
   for (int k2 = 0; k2 < 4; k2++) j.ne[k2] = (int64_t) REAL(dims)[k2];
   return run_op(gptr, &j, call);
 }
@@ -955,8 +997,8 @@ static void finish_body(void *data) {
   struct finish_job *f = (struct finish_job *) data;
   zlm_graph *g = f->g;
   /* every node and leaf of gf is a tensor of the build contexts, an input
-     or a parameter; the graph is sized for all of them */
-  size_t size = build_tensors(g) + (size_t) g->n_in + (size_t) g->store->n + 64;
+     a parameter or a constant (#74); the graph is sized for all of them */
+  size_t size = build_tensors(g) + (size_t) g->n_in + (size_t) g->store->n + (size_t) g->n_const + 64;
   struct ggml_init_params pg = { ggml_graph_overhead_custom(size, false), NULL, true };
   g->ctx_graph = ggml_init(pg); /* under the guard */
   if (g->ctx_graph == NULL) GGML_ABORT("out of memory finishing a graph");
@@ -1012,7 +1054,8 @@ SEXP zlm_graph_finish(SEXP gptr, SEXP outputs) {
   g->out_fwd = (struct ggml_tensor **) calloc((size_t) (n > 0 ? n : 1), sizeof *g->out_fwd);
   /* the forward copy holds a tensor per node and leaf of gf, which has at
      most this many */
-  size_t fsize = build_tensors(g) + (size_t) n + (size_t) g->n_in + (size_t) g->store->n + 64;
+  size_t fsize = build_tensors(g) + (size_t) n + (size_t) g->n_in + (size_t) g->store->n +
+                 (size_t) g->n_const + 64;
   g->ctx_fwd = zlm_ggml_init(fsize * ggml_tensor_overhead() + ggml_graph_overhead_custom(fsize, false), 1);
   if (g->out_fwd == NULL || g->ctx_fwd == NULL) {
     g->state = ZLM_GRAPH_FAILED;
