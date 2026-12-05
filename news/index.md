@@ -272,12 +272,11 @@
   session key, and fill inputs from an Arrow iterator. Failures are
   return codes with a message, never R errors.
 
-- Two vignettes:
-  [`vignette("training")`](https://pedrobtz.github.io/zulm/articles/training.md)
-  trains a small event-sequence model and samples from it;
-  [`vignette("pretrained")`](https://pedrobtz.github.io/zulm/articles/pretrained.md)
-  runs an attention block exported by PyTorch from safetensors and
-  decodes through a key-value cache in state tensors.
+- Three articles on the website (they are not built with the package):
+  Get started trains a forecaster for a monthly series, “Training a
+  model” trains a small event-sequence model and samples from it, and
+  “Running a pretrained block” runs an attention block exported by
+  PyTorch and decodes through a cache.
 
 - Fuzzing (`tools/fuzz/`) found, and this version fixes:
 

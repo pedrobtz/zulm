@@ -1,6 +1,6 @@
 # Running a pretrained block
 
-This vignette runs a transformer attention block whose weights were
+This article runs a transformer attention block whose weights were
 written by PyTorch. It loads them from a safetensors file, checks zulm’s
 output against PyTorch’s, and then decodes one position at a time
 through state tensors, as a forecasting model does.
@@ -16,7 +16,7 @@ The file is a small attention block in the style of TimesFM 2.5: width
 16, two heads, rotary positions in the split-half convention, RMS
 normalisation of queries and keys, and a learned per-dimension query
 scale. Besides the weights, it holds an input and PyTorch’s output for
-it. It also holds gradients, which this vignette does not use.
+it. It also holds gradients, which this article does not use.
 
 ``` r
 

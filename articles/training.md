@@ -1,6 +1,6 @@
 # Training a model
 
-This vignette trains a small generative model of event sequences, the
+This article trains a small generative model of event sequences, the
 model that sized zulm’s design: a causal transformer encoder reads a
 history of events, a classifier predicts the kind of the next event, and
 a flow-matching head learns the distribution of its seven values. It

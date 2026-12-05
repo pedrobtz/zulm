@@ -10,6 +10,8 @@
 <script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
 <script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="Training a model">
+<meta name="description" content="Train a small generative model of event sequences, reproduce it bit for bit, save and resume it, and sample from it.">
+<meta property="og:description" content="Train a small generative model of event sequences, reproduce it bit for bit, save and resume it, and sample from it.">
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -28,12 +30,13 @@
 
     <div id="navbar" class="collapse navbar-collapse ms-3">
       <ul class="navbar-nav me-auto">
+<li class="nav-item"><a class="nav-link" href="../articles/zulm.html">Get started</a></li>
 <li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
 <li class="active nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
-<li><a class="dropdown-item" href="../articles/pretrained.html">Running a pretrained block</a></li>
-    <li><a class="dropdown-item" href="../articles/training.html">Training a model</a></li>
+<li><a class="dropdown-item" href="../articles/training.html">Training a model</a></li>
+    <li><a class="dropdown-item" href="../articles/pretrained.html">Running a pretrained block</a></li>
   </ul>
 </li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
@@ -59,13 +62,13 @@
       <h1>Training a model</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/pedrobtz/zulm/blob/main/vignettes/training.Rmd" class="external-link"><code>vignettes/training.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/pedrobtz/zulm/blob/main/vignettes/articles/training.Rmd" class="external-link"><code>vignettes/articles/training.Rmd</code></a></small>
       <div class="d-none name"><code>training.Rmd</code></div>
     </div>
 
     
     
-<p>This vignette trains a small generative model of event sequences, the
+<p>This article trains a small generative model of event sequences, the
 model that sized zulm’s design: a causal transformer encoder reads a
 history of events, a classifier predicts the kind of the next event, and
 a flow-matching head learns the distribution of its seven values. It

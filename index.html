@@ -30,12 +30,13 @@
 
     <div id="navbar" class="collapse navbar-collapse ms-3">
       <ul class="navbar-nav me-auto">
+<li class="nav-item"><a class="nav-link" href="articles/zulm.html">Get started</a></li>
 <li class="nav-item"><a class="nav-link" href="reference/index.html">Reference</a></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
-<li><a class="dropdown-item" href="articles/pretrained.html">Running a pretrained block</a></li>
-    <li><a class="dropdown-item" href="articles/training.html">Training a model</a></li>
+<li><a class="dropdown-item" href="articles/training.html">Training a model</a></li>
+    <li><a class="dropdown-item" href="articles/pretrained.html">Running a pretrained block</a></li>
   </ul>
 </li>
 <li class="nav-item"><a class="nav-link" href="news/index.html">Changelog</a></li>
@@ -90,7 +91,7 @@
 <span><span class="kw">for</span> <span class="op">(</span><span class="va">i</span> <span class="kw">in</span> <span class="fl">1</span><span class="op">:</span><span class="fl">200</span><span class="op">)</span> <span class="va">loss</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/zl_trainer.html">zl_step</a></span><span class="op">(</span><span class="va">tr</span>, <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>x <span class="op">=</span> <span class="va">x</span>, y <span class="op">=</span> <span class="va">y</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="reference/zl_params.html">zl_param_get</a></span><span class="op">(</span><span class="va">p</span>, <span class="st">"lin.weight"</span><span class="op">)</span></span></code></pre></div>
 <p>Pretrained weights load from GGUF with <code><a href="reference/zl_save.html">zl_load()</a></code> or from safetensors with <code><a href="reference/zl_safetensors_read.html">zl_load_safetensors()</a></code>; a PyTorch <code>[out, in]</code> weight is zulm’s <code>c(in, out)</code> with the same bytes. State tensors (<code><a href="reference/zl_state.html">zl_state()</a></code>) hold a key-value cache across the runs of a decoding graph. Training batches can come straight from Arrow streams, such as a DuckDB query or a Parquet file, through <code><a href="reference/zl_arrow_batches.html">zl_arrow_batches()</a></code>.</p>
-<p>The vignettes go further: <code><a href="articles/training.html">vignette("training", package = "zulm")</a></code> trains a small event-sequence model and samples from it, and <code><a href="articles/pretrained.html">vignette("pretrained", package = "zulm")</a></code> runs an attention block exported by PyTorch and decodes through a cache.</p>
+<p>The website goes further. <a href="https://pedrobtz.github.io/zulm/articles/zulm.html">Get started</a> trains a forecaster for a monthly series, <a href="https://pedrobtz.github.io/zulm/articles/training.html">Training a model</a> trains a small event-sequence model and samples from it, and <a href="https://pedrobtz.github.io/zulm/articles/pretrained.html">Running a pretrained block</a> runs an attention block exported by PyTorch and decodes through a cache.</p>
 <p>Every result reproduces bit for bit at a fixed seed, whatever the thread count: noise inside graphs comes from ‘zurand’ under named keys, and reported losses are fixed-order sums.</p>
 </div>
 <div class="section level2">

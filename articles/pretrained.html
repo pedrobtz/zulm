@@ -10,6 +10,8 @@
 <script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
 <script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="Running a pretrained block">
+<meta name="description" content="Load safetensors weights into a store, run an attention block over a context, and decode through state tensors.">
+<meta property="og:description" content="Load safetensors weights into a store, run an attention block over a context, and decode through state tensors.">
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -28,12 +30,13 @@
 
     <div id="navbar" class="collapse navbar-collapse ms-3">
       <ul class="navbar-nav me-auto">
+<li class="nav-item"><a class="nav-link" href="../articles/zulm.html">Get started</a></li>
 <li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
 <li class="active nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
-<li><a class="dropdown-item" href="../articles/pretrained.html">Running a pretrained block</a></li>
-    <li><a class="dropdown-item" href="../articles/training.html">Training a model</a></li>
+<li><a class="dropdown-item" href="../articles/training.html">Training a model</a></li>
+    <li><a class="dropdown-item" href="../articles/pretrained.html">Running a pretrained block</a></li>
   </ul>
 </li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
@@ -59,13 +62,13 @@
       <h1>Running a pretrained block</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/pedrobtz/zulm/blob/main/vignettes/pretrained.Rmd" class="external-link"><code>vignettes/pretrained.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/pedrobtz/zulm/blob/main/vignettes/articles/pretrained.Rmd" class="external-link"><code>vignettes/articles/pretrained.Rmd</code></a></small>
       <div class="d-none name"><code>pretrained.Rmd</code></div>
     </div>
 
     
     
-<p>This vignette runs a transformer attention block whose weights were
+<p>This article runs a transformer attention block whose weights were
 written by PyTorch. It loads them from a safetensors file, checks zulm’s
 output against PyTorch’s, and then decodes one position at a time
 through state tensors, as a forecasting model does.</p>
@@ -78,7 +81,7 @@ through state tensors, as a forecasting model does.</p>
 width 16, two heads, rotary positions in the split-half convention, RMS
 normalisation of queries and keys, and a learned per-dimension query
 scale. Besides the weights, it holds an input and PyTorch’s output for
-it. It also holds gradients, which this vignette does not use.</p>
+it. It also holds gradients, which this article does not use.</p>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">path</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata"</span>, <span class="st">"timesfm-attention.safetensors"</span>, package <span class="op">=</span> <span class="st">"zulm"</span><span class="op">)</span></span>
 <span><span class="va">st</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/zl_safetensors_read.html">zl_safetensors_read</a></span><span class="op">(</span><span class="va">path</span><span class="op">)</span></span>
