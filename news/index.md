@@ -130,7 +130,10 @@
   [`zl_causal_mask()`](https://pedrobtz.github.io/zulm/reference/zl-attention.md)
   have gradients. An operation without a gradient between a parameter
   and the loss is refused with `zulm_unsupported_backward`, naming it
-  and its call.
+  and its call. A graph whose training graphs would hold more than the
+  2048 nodes ‘ggml-opt’ allows is refused with `zulm_invalid_argument`
+  before ‘ggml-opt’ sees it
+  ([\#56](https://github.com/pedrobtz/zulm/issues/56)).
 
 - [`zl_trainer_save()`](https://pedrobtz.github.io/zulm/reference/zl_trainer_save.md)
   and

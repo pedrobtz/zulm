@@ -5,7 +5,10 @@ optimiser: it checks that every operation between a parameter and the
 loss has a gradient (`zulm_unsupported_backward` names the one that has
 not, and the call that made it), and builds the gradient and optimiser
 graphs once, through 'ggml-opt'. Every f32 parameter the loss depends on
-is trained; half-precision parameters cannot be.
+is trained; half-precision parameters cannot be. 'ggml-opt' holds each
+training graph in 2048 nodes, its operations and leaves together: a
+larger one is `zulm_invalid_argument`, whose fields `nodes` and `limit`
+give the count needed and the limit.
 
 ## Usage
 
