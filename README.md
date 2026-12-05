@@ -60,10 +60,13 @@ key-value cache across the runs of a decoding graph. Training batches
 can come straight from Arrow streams, such as a DuckDB query or a
 Parquet file, through `zl_arrow_batches()`.
 
-The vignettes go further: `vignette("training", package = "zulm")`
-trains a small event-sequence model and samples from it, and
-`vignette("pretrained", package = "zulm")` runs an attention block
-exported by PyTorch and decodes through a cache.
+The website goes further. [Get
+started](https://pedrobtz.github.io/zulm/articles/zulm.html) trains a
+forecaster for a monthly series, [Training a
+model](https://pedrobtz.github.io/zulm/articles/training.html) trains a
+small event-sequence model and samples from it, and [Running a pretrained
+block](https://pedrobtz.github.io/zulm/articles/pretrained.html) runs an
+attention block exported by PyTorch and decodes through a cache.
 
 Every result reproduces bit for bit at a fixed seed, whatever the
 thread count: noise inside graphs comes from 'zurand' under named keys,

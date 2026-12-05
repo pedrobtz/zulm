@@ -1,17 +1,15 @@
 ---
 title: "Training a model"
-output: rmarkdown::html_vignette
-vignette: >
-  %\VignetteIndexEntry{Training a model}
-  %\VignetteEngine{knitr::rmarkdown}
-  %\VignetteEncoding{UTF-8}
+description: >
+  Train a small generative model of event sequences, reproduce it bit for
+  bit, save and resume it, and sample from it.
 ---
 
 ```{r, include = FALSE}
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 6, fig.height = 3.5)
 ```
 
-This vignette trains a small generative model of event sequences, the
+This article trains a small generative model of event sequences, the
 model that sized zulm's design: a causal transformer encoder reads a
 history of events, a classifier predicts the kind of the next event,
 and a flow-matching head learns the distribution of its seven values.
