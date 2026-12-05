@@ -24,16 +24,19 @@ exit criteria. `CLAUDE.md` orients; the design decides.
 
 ## Current state
 
-Verified 2026-12-04: Stage 15 of the roadmap. ggml v1.2.0's CPU subset
-is vendored and builds as CPU-dispatched variants (Stage 1). Stores and
-GGUF (Stage 2), graphs and operations (Stage 3), training (Stage 4),
-zurand draws with fixed-order loss sums (Stage 5), modules and PyTorch
-fixtures (Stage 6), the thread pool (Stage 7), safetensors and f16 and
-bf16 weights (Stage 8), state tensors and the graph cache (Stage 9),
-flash attention (Stage 10), Arrow batches (Stage 11) and the C table
-`zulm_api_v1` (Stage 12) exist. Patches P2, P7, P8 and P10 are
-vendored; P1, P9 and P11 are upstream now. None has an upstream pull
-request yet (design §9.3).
+Verified 2026-12-05: Stages 0 to 16 of the roadmap are merged; Stage 17
+(Assurance) is next. ggml v1.2.0's CPU subset is vendored and builds as
+CPU-dispatched variants (Stage 1). Stores and GGUF (Stage 2), graphs and
+operations (Stage 3), training (Stage 4), zurand draws with fixed-order
+loss sums (Stage 5), modules and PyTorch fixtures (Stage 6), the thread
+pool (Stage 7), safetensors and f16 and bf16 weights (Stage 8), state
+tensors and the graph cache (Stage 9), flash attention (Stage 10), Arrow
+batches (Stage 11), the C table `zulm_api_v1` (Stage 12), fuzzing and
+benchmarks (Stage 13), ggml v1.2.0 (Stage 15) and exact training
+resumption with `zl_trainer_save()` and `zl_trainer_load()` (Stage 16)
+exist. Patches P2, P7, P8, P10 and P12 are vendored; P1, P9 and P11 are
+upstream now. None has an upstream pull request yet (design §9.3).
+Submission waits for zurand on CRAN (Stage 19).
 
 ## Stage tracking
 
