@@ -7,9 +7,9 @@
   and a versioned C interface for other packages.
 
 * Bundles the CPU subset of 'ggml' v1.2.0, built once per instruction-set
-  level (`baseline`, `sse42` and `avx2` on x86-64, `neon` on arm64); the
-  best level the CPU supports is loaded with the package, and
-  `options(zulm.variant =)` forces another.
+  level (`baseline`, `sse42` and `avx2` on x86-64, `neon` on arm64,
+  Windows included); the best level the CPU supports is loaded with the
+  package, and `options(zulm.variant =)` forces another.
 
 * `zulm_info()` reports the bundled 'ggml' version, the variant loaded, and
   the CPU features it was built for.

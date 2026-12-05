@@ -2490,6 +2490,15 @@ other targets) are built by no CI job and are unverified: neither
 CRAN's nor r-universe's builders cover those architectures, and
 emulating them would cost hours per run.
 
+**Windows on arm64 (2026-12-06).** `configure.win` writes
+`src/Makevars.win` from `src/Makevars.win.in` and the fragment
+`src/make/win_<arch>.mk` for the compiler's target, as `configure` does
+on other systems: the x86-64 variants, or `neon` where the compiler
+defines `__aarch64__`. A fixed `Makevars.win` built the x86-64 sources
+on Windows arm64, whose first r-universe build failed to link with
+duplicate repack kernels. The `windows-11-arm` row of `R-CMD-check`
+builds and checks `neon` there, in the full profile.
+
 ### 13.2 Assertions, aborts and the main thread
 
 `GGML_ASSERT` and `GGML_ABORT` call `ggml_abort()`, which formats the

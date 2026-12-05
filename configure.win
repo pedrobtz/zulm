@@ -1,0 +1,12 @@
+#!/bin/sh
+# Writes src/Makevars.win: src/Makevars.win.in plus the Windows fragment
+# for the compiler's target architecture, x86_64 or arm64 (design §13.1).
+# Windows has no native-build hook (design §13.4).
+CC=$("${R_HOME}/bin${R_ARCH_BIN}/R.exe" CMD config CC)
+macros=$(echo | ${CC} -dM -E - 2>/dev/null)
+case $macros in
+  *__aarch64__*) arch=arm64 ;;
+  *) arch=x86_64 ;;
+esac
+echo "zulm: building the Windows ${arch} variant set"
+cat src/Makevars.win.in "src/make/win_${arch}.mk" > src/Makevars.win

@@ -29,7 +29,8 @@ jobs:
       # CRAN's own Windows R-devel check runs, which the containers (Linux)
       # do not cover; it runs in the full profile only. Linux arm64 builds
       # the neon set with GCC, which no other leg does (design §13.1,
-      # #83); also full profile only, as every `runners` row is.
+      # #83); Windows arm64 builds it with clang through configure.win.
+      # Both full profile only, as every `runners` row is.
       runners: |
         [{"os": "macos-latest", "r": "release"},
          {"os": "macos-15-intel", "r": "release"},
@@ -37,7 +38,8 @@ jobs:
          {"os": "windows-latest", "r": "devel"},
          {"os": "ubuntu-latest", "r": "release"},
          {"os": "ubuntu-latest", "r": "oldrel-1"},
-         {"os": "ubuntu-24.04-arm", "r": "release"}]
+         {"os": "ubuntu-24.04-arm", "r": "release"},
+         {"os": "windows-11-arm", "r": "release"}]
       # CRAN's NOSUGGESTS flavour, in the full profile: the package must
       # degrade without nanoarrow, testthat and withr (design §11).
       nosuggests: true

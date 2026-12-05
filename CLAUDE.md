@@ -117,7 +117,8 @@ Design §4 is the reference. In outline, as the stages build it:
 - Variants: `src/zlm_v/<set>/` holds generated wrapper translation units
   (one per ggml source) that include `zlm_variant_begin.h`, the source and
   `zlm_variant_end.h`; `configure` appends `src/make/<arch>.mk` to
-  `src/Makevars.in`; `src/install.libs.R` installs every `zulm_<variant>`
+  `src/Makevars.in`, and `configure.win` appends `src/make/win_<arch>.mk`
+  to `src/Makevars.win.in`; `src/install.libs.R` installs every `zulm_<variant>`
   shared object. `zulm.so` itself is only the CPU probe; `R/load.R`
   loads the variant and calls its routines through `zlm_call()`.
 - `inst/include/zulm.h` is the public C table, `zulm_api_v1`
