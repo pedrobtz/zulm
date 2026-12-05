@@ -2479,6 +2479,17 @@ What it took, and what was measured:
   drafting session measured 3 % over `-O3` AVX2. Stage 4 re-checks
   thread invariance on training steps, the measure question 7 named.
 
+**Variant sets CI builds (2026-12-05, the maintainer's decision, #83).**
+The `x86_64` set is built by GCC and clang on Linux, by Apple clang on
+x86-64 macOS and by MinGW-w64 GCC on Windows. The `neon` set is built by
+Apple clang on arm64 macOS and, in the full profile, by GCC on a Linux
+arm64 runner (`ubuntu-24.04-arm`, an `R-CMD-check` row), where
+test-variants.R asserts that `neon` is the set installed and loaded.
+The `generic` and `native_generic` sets (s390x, ppc64le, riscv64 and
+other targets) are built by no CI job and are unverified: neither
+CRAN's nor r-universe's builders cover those architectures, and
+emulating them would cost hours per run.
+
 ### 13.2 Assertions, aborts and the main thread
 
 `GGML_ASSERT` and `GGML_ABORT` call `ggml_abort()`, which formats the
