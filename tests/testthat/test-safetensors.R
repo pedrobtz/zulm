@@ -301,3 +301,60 @@ test_that("a failed allocation with safetensors is zulm_memory_error (#55)", {
   expect_gt(raised, 0L)
   expect_identical(zl_param_get(q, "w"), zl_param_get(p, "w"))
 })
+
+test_that("a parameter named __metadata__ is refused before writing (#69)", {
+  p <- zl_params()
+  zl_param(p, "__metadata__", 2, init = zl_init_ones())
+  zl_param(p, "w", 1, init = zl_init_ones())
+  path <- withr::local_tempfile(fileext = ".safetensors")
+  expect_error(
+    zl_save_safetensors(p, path, metadata = list(src = "x")),
+    class = "zulm_invalid_argument"
+  )
+  expect_false(file.exists(path))
+})
+
+test_that("headers straddling the shape, dim and data-size rules (#75, #82)", {
+  dir <- withr::local_tempdir()
+  write_st <- function(name, json, data = raw()) {
+    j <- charToRaw(json)
+    head <- as.raw(as.integer((length(j) %/% 256^(0:7)) %% 256))
+    path <- file.path(dir, name)
+    writeBin(c(head, j, data), path)
+    path
+  }
+  # bytes after the last tensor
+  good <- '{"a":{"dtype":"F32","shape":[2],"data_offsets":[0,8]}}'
+  expect_error(
+    zl_safetensors_read(write_st("trailing", good, raw(20))),
+    class = "zulm_file_error"
+  )
+  # -1 straddles the bound on dimensions; its product is consistent
+  neg <- '{"a":{"dtype":"F32","shape":[-1,-1],"data_offsets":[0,4]}}'
+  expect_error(
+    zl_safetensors_read(write_st("neg", neg, raw(4))),
+    class = "zulm_file_error"
+  )
+  # an empty tensor's other dimension at and past R's integer range
+  at <- '{"a":{"dtype":"F32","shape":[0,2147483647],"data_offsets":[0,0]}}'
+  expect_identical(
+    dim(zl_safetensors_read(write_st("at", at))$a),
+    c(.Machine$integer.max, 0L)
+  )
+  past <- '{"a":{"dtype":"F32","shape":[0,2147483648],"data_offsets":[0,0]}}'
+  expect_error(
+    zl_safetensors_read(write_st("past", past)),
+    class = "zulm_file_error"
+  )
+})
+
+test_that("a 0-d safetensors tensor fills a parameter of one value (#76)", {
+  j <- charToRaw('{"s":{"dtype":"F32","shape":[],"data_offsets":[0,4]}}')
+  head <- as.raw(as.integer((length(j) %/% 256^(0:7)) %% 256))
+  path <- withr::local_tempfile(fileext = ".safetensors")
+  writeBin(c(head, j, writeBin(5, raw(), size = 4, endian = "little")), path)
+  q <- zl_params()
+  zl_param(q, "s", 1, init = zl_init_zeros())
+  expect_identical(zl_load_safetensors(q, path), "s")
+  expect_identical(zl_param_get(q, "s"), 5)
+})

@@ -147,19 +147,24 @@ SEXP zlm_st_read(SEXP path, SEXP data_start, SEXP begins, SEXP ends, SEXP dtypes
   const char *fname = Rf_translateCharUTF8(STRING_ELT(path, 0));
   R_xlen_t k = Rf_xlength(begins);
   double base = Rf_asReal(data_start);
-  FILE *f = st_open(fname, "rb");
+  /* every R vector is allocated before the file is opened or a buffer
+     taken: an allocation error must not leak either (#72) */
   SEXP out = PROTECT(Rf_allocVector(VECSXP, k));
+  for (R_xlen_t t = 0; t < k; t++) {
+    int code = st_code(CHAR(STRING_ELT(dtypes, t)));
+    double nb = REAL(ends)[t] - REAL(begins)[t];
+    R_xlen_t n = (R_xlen_t) (nb / (double) st_size(code));
+    SET_VECTOR_ELT(out, t, Rf_allocVector(code == ST_I32 || code == ST_I64 ? INTSXP : REALSXP, n));
+  }
+  FILE *f = st_open(fname, "rb");
   R_xlen_t over = 0;
   for (R_xlen_t t = 0; t < k; t++) {
     int code = st_code(CHAR(STRING_ELT(dtypes, t)));
     double nb = REAL(ends)[t] - REAL(begins)[t];
-    size_t sz = st_size(code);
-    R_xlen_t n = (R_xlen_t) (nb / (double) sz);
+    SEXP v = VECTOR_ELT(out, t);
+    R_xlen_t n = Rf_xlength(v);
     void *buf = st_bytes(f, fname, base + REAL(begins)[t], nb);
-    SEXP v;
     if (code == ST_I32 || code == ST_I64) {
-      v = Rf_allocVector(INTSXP, n);
-      SET_VECTOR_ELT(out, t, v);
       for (R_xlen_t i = 0; i < n; i++) {
         int64_t x = code == ST_I32 ? (int64_t) ((int32_t *) buf)[i] : ((int64_t *) buf)[i];
         if (x > 2147483647LL || x < -2147483647LL) {
@@ -170,8 +175,6 @@ SEXP zlm_st_read(SEXP path, SEXP data_start, SEXP begins, SEXP ends, SEXP dtypes
         INTEGER(v)[i] = (int) x;
       }
     } else {
-      v = Rf_allocVector(REALSXP, n);
-      SET_VECTOR_ELT(out, t, v);
       for (R_xlen_t i = 0; i < n; i++) {
         float x;
         switch (code) {
@@ -203,10 +206,13 @@ SEXP zlm_st_fill(SEXP sptr, SEXP path, SEXP data_start, SEXP params, SEXP begins
   const char *fname = Rf_translateCharUTF8(STRING_ELT(path, 0));
   R_xlen_t k = Rf_xlength(begins);
   double base = Rf_asReal(data_start);
+  /* names are translated, which may allocate, before the file is opened (#72) */
+  struct ggml_tensor **dsts = (struct ggml_tensor **) R_alloc((size_t) (k > 0 ? k : 1), sizeof *dsts);
+  for (R_xlen_t t = 0; t < k; t++) dsts[t] = zlm_store_find(s, Rf_translateCharUTF8(STRING_ELT(params, t)));
   FILE *f = st_open(fname, "rb");
   R_xlen_t over = 0;
   for (R_xlen_t t = 0; t < k; t++) {
-    struct ggml_tensor *dst = zlm_store_find(s, Rf_translateCharUTF8(STRING_ELT(params, t)));
+    struct ggml_tensor *dst = dsts[t];
     int code = st_code(CHAR(STRING_ELT(dtypes, t)));
     if (dst == NULL || code == ST_I32 || code == ST_I64 || code < 0) {
       fclose(f);

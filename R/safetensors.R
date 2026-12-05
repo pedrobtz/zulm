@@ -123,6 +123,10 @@ zl_load_safetensors <- function(p, path, map = NULL) {
     want <- info$dims[[match(params[[i]], info$names)]]
     have <- rev(sel$shape[[i]])
     trim <- function(d) {
+      # a 0-d tensor holds one value, as c(1) does (#76)
+      if (length(d) == 0L) {
+        d <- 1
+      }
       while (length(d) > 1L && d[length(d)] == 1) {
         d <- d[-length(d)]
       }
@@ -191,6 +195,13 @@ zl_save_safetensors <- function(
     )
   }
   info <- zlm_call("zlm_store_info", p$ptr)
+  # the header's own key: a tensor of that name would replace it (#69)
+  if ("__metadata__" %in% info$names[!info$state]) {
+    zlm_abort(
+      "A parameter named \"__metadata__\" cannot be written to safetensors.",
+      "zulm_invalid_argument"
+    )
+  }
   size <- c(f32 = 4, f16 = 2, bf16 = 2)[[type]]
   dtype <- c(f32 = "F32", f16 = "F16", bf16 = "BF16")[[type]]
   hdr <- list()
@@ -338,7 +349,14 @@ zlm_st_check <- function(json, data_size, path = "the file") {
     if (is.logical(s) && length(s) == 0L) {
       s <- numeric()
     }
-    if (!is.numeric(s) || anyNA(s) || any(s < 0) || any(s != floor(s))) {
+    # a dimension past R's integer range cannot be an R dim (#75)
+    if (
+      !is.numeric(s) ||
+        anyNA(s) ||
+        any(s < 0) ||
+        any(s != floor(s)) ||
+        any(s > .Machine$integer.max)
+    ) {
       fail(sprintf("tensor '%s' has an invalid shape.", name[[i]]))
     }
     o <- e$data_offsets
