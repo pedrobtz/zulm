@@ -63,13 +63,17 @@ zlm_new_params <- function(ptr, metadata = NULL) {
 
 zlm_check_params <- function(p) {
   if (!inherits(p, "zl_params")) {
-    zlm_abort("`p` must be a parameter store from zl_params() or zl_load().", "zulm_invalid_argument")
+    zlm_abort(
+      "`p` must be a parameter store from zl_params() or zl_load().",
+      "zulm_invalid_argument"
+    )
   }
   if (!identical(p$variant, .zlm$variant)) {
     zlm_abort(
       sprintf(
         "This store was made by zulm's '%s' variant; the '%s' variant is loaded now.",
-        p$variant, .zlm$variant
+        p$variant,
+        .zlm$variant
       ),
       "zulm_stale_error"
     )
@@ -79,35 +83,64 @@ zlm_check_params <- function(p) {
 
 #' @rdname zl_params
 #' @export
-zl_param <- function(p, name, dim, init = zl_init_normal(sd = 0.02), type = c("f32", "f16", "bf16")) {
+zl_param <- function(
+  p,
+  name,
+  dim,
+  init = zl_init_normal(sd = 0.02),
+  type = c("f32", "f16", "bf16")
+) {
   zlm_check_params(p)
   zlm_check_string(name, "name")
   dim <- zlm_check_dim(dim)
   if (!inherits(init, "zl_init")) {
-    zlm_abort("`init` must come from zl_init_normal() or another zl_init_*() function.", "zulm_invalid_argument")
+    zlm_abort(
+      "`init` must come from zl_init_normal() or another zl_init_*() function.",
+      "zulm_invalid_argument"
+    )
   }
   type <- zlm_match_type(type)
-  # checked before the initial values are drawn in R
-  need <- prod(dim) * if (type == "f32") 4 else 2
+  # checked before the initial values are drawn in R, as the store counts
+  # a tensor: its data and 64 bytes
+  need <- prod(dim) * (if (type == "f32") 4 else 2) + 64
   allowed <- zlm_max_bytes()
   if (need > allowed) {
     zlm_abort(
       sprintf(
         "Parameter '%s' needs %.0f bytes, more than getOption(\"zulm.max_bytes\") allows (%.0f).",
-        name, need, allowed
+        name,
+        need,
+        allowed
       ),
       "zulm_memory_error",
-      requested = need, allowed = allowed
+      requested = need,
+      allowed = allowed
     )
   }
   values <- zlm_init_values(init, name, prod(dim))
-  zlm_call("zlm_store_add", p$ptr, enc2utf8(name), dim, type, values, zlm_max_bytes(), 0L)
+  zlm_call(
+    "zlm_store_add",
+    p$ptr,
+    enc2utf8(name),
+    dim,
+    type,
+    values,
+    zlm_max_bytes(),
+    0L
+  )
   invisible(p)
 }
 
 zlm_check_dim <- function(dim) {
-  if (!is.numeric(dim) || length(dim) < 1L || length(dim) > 4L ||
-    anyNA(dim) || any(!is.finite(dim)) || any(dim != floor(dim)) || any(dim < 1)) {
+  if (
+    !is.numeric(dim) ||
+      length(dim) < 1L ||
+      length(dim) > 4L ||
+      anyNA(dim) ||
+      any(!is.finite(dim)) ||
+      any(dim != floor(dim)) ||
+      any(dim < 1)
+  ) {
     zlm_abort(
       "`dim` must hold one to four positive whole numbers.",
       "zulm_shape_error"
@@ -170,7 +203,10 @@ zlm_set_whole <- function(p, name, value, info) {
         zlm_format_dim(info$dim)
       ),
       "zulm_shape_error",
-      shapes = list(value = if (is.null(have)) length(value) else have, param = info$dim)
+      shapes = list(
+        value = if (is.null(have)) length(value) else have,
+        param = info$dim
+      )
     )
   }
   zlm_call("zlm_store_set", p$ptr, enc2utf8(name), value)
@@ -182,7 +218,11 @@ zl_param_names <- function(p, types = FALSE) {
   zlm_check_params(p)
   info <- zlm_call("zlm_store_info", p$ptr)
   keep <- !info$state
-  if (isTRUE(types)) stats::setNames(info$types[keep], info$names[keep]) else info$names[keep]
+  if (isTRUE(types)) {
+    stats::setNames(info$types[keep], info$names[keep])
+  } else {
+    info$names[keep]
+  }
 }
 
 #' @rdname zl_params
@@ -209,11 +249,17 @@ zlm_param_info <- function(p, name, kind = "param") {
   info <- zlm_call_quiet("zlm_store_tensor_info", p$ptr, enc2utf8(name))
   if (is.null(info) || (kind == "state" && !info$state)) {
     what <- if (kind == "state") "state" else "parameter"
-    zlm_abort(sprintf("The store has no %s '%s'.", what, name), "zulm_invalid_argument")
+    zlm_abort(
+      sprintf("The store has no %s '%s'.", what, name),
+      "zulm_invalid_argument"
+    )
   }
   if (kind == "param" && info$state) {
     zlm_abort(
-      sprintf("'%s' is a state tensor; use zl_state_get() and zl_state_set().", name),
+      sprintf(
+        "'%s' is a state tensor; use zl_state_get() and zl_state_set().",
+        name
+      ),
       "zulm_invalid_argument"
     )
   }
@@ -221,12 +267,18 @@ zlm_param_info <- function(p, name, kind = "param") {
 }
 
 zlm_format_dim <- function(d) {
-  paste0("c(", paste(format(d, scientific = FALSE, trim = TRUE), collapse = ", "), ")")
+  paste0(
+    "c(",
+    paste(format(d, scientific = FALSE, trim = TRUE), collapse = ", "),
+    ")"
+  )
 }
 
 #' @export
 print.zl_params <- function(x, ...) {
-  info <- tryCatch(zlm_call("zlm_store_info", x$ptr), zulm_error = function(e) NULL)
+  info <- tryCatch(zlm_call("zlm_store_info", x$ptr), zulm_error = function(e) {
+    NULL
+  })
   if (is.null(info)) {
     cat("<zl_params> (invalid: restored from a saved session or freed)\n")
     return(invisible(x))
@@ -234,14 +286,18 @@ print.zl_params <- function(x, ...) {
   n <- sum(vapply(info$dims, prod, numeric(1)))
   cat(sprintf(
     "<zl_params> %d tensor%s, %s value%s, %s\n",
-    length(info$names), if (length(info$names) == 1L) "" else "s",
-    format(n, big.mark = ","), if (n == 1) "" else "s",
+    length(info$names),
+    if (length(info$names) == 1L) "" else "s",
+    format(n, big.mark = ","),
+    if (n == 1) "" else "s",
     format(structure(info$bytes, class = "object_size"), units = "auto")
   ))
   if (length(info$names)) {
     shown <- utils::head(seq_along(info$names), 20L)
     lines <- sprintf(
-      "  %s %s %s%s", format(info$names[shown]), format(info$types[shown]),
+      "  %s %s %s%s",
+      format(info$names[shown]),
+      format(info$types[shown]),
       vapply(info$dims[shown], zlm_format_dim, character(1)),
       ifelse(info$state[shown], " (state)", "")
     )
@@ -255,6 +311,11 @@ print.zl_params <- function(x, ...) {
 
 #' @export
 print.zl_param_ref <- function(x, ...) {
-  cat(sprintf("<zl_param_ref> '%s' %s %s\n", x$name, x$type, zlm_format_dim(x$dim)))
+  cat(sprintf(
+    "<zl_param_ref> '%s' %s %s\n",
+    x$name,
+    x$type,
+    zlm_format_dim(x$dim)
+  ))
   invisible(x)
 }

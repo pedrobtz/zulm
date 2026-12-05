@@ -8,7 +8,14 @@ test_that("store arguments are checked", {
   expect_error(zl_param_get(p, NA_character_), class = "zulm_invalid_argument")
   expect_error(zl_param_get(p, c("w", "b")), class = "zulm_invalid_argument")
   expect_error(zl_param(p, "w", 2), class = "zulm_invalid_argument")
+  # names are at most 63 bytes, ggml's limit less its terminator
   expect_error(zl_param(p, strrep("x", 64), 2), class = "zulm_invalid_argument")
+  expect_error(
+    zl_param(p, strrep("\u00e9", 32), 2),
+    class = "zulm_invalid_argument"
+  )
+  expect_no_error(zl_param(p, strrep("x", 63), 2))
+  expect_no_error(zl_param(p, paste0(strrep("\u00e9", 31), "x"), 2))
   expect_error(zl_param(p, "", 2), class = "zulm_invalid_argument")
   expect_error(
     zl_param(p, "x", 2, init = "normal"),
@@ -86,6 +93,83 @@ test_that("the memory cap is enforced with both byte counts", {
   expect_identical(zl_param_names(p), character())
   withr::local_options(zulm.max_bytes = -1)
   expect_error(zl_param(p, "x", 2), class = "zulm_invalid_argument")
+})
+
+test_that("the memory cap admits a request of its size and refuses one byte more", {
+  # `requested` is read from a refusal under a small cap; the same request
+  # must pass at exactly that cap and fail one byte below it, on each path
+  # that checks the cap
+  straddle <- function(make, cap = 1000) {
+    err <- withr::with_options(
+      list(zulm.max_bytes = cap),
+      expect_error(make(), class = "zulm_memory_error")
+    )
+    need <- err$requested
+    withr::with_options(
+      list(zulm.max_bytes = need - 1),
+      expect_error(make(), class = "zulm_memory_error")
+    )
+    withr::with_options(list(zulm.max_bytes = need), expect_no_error(make()))
+    need
+  }
+  # a parameter: the R check before drawing values, and the store's
+  expect_identical(
+    straddle(function() zl_param(zl_params(), "w", c(100, 100))),
+    40064
+  )
+  # a graph: its inputs, then its inputs and intermediate tensors
+  p <- zl_params()
+  expect_identical(
+    straddle(function() {
+      zl_graph(function(x) zl_sum(x$a), p, list(a = c(100, 100)))
+    }),
+    40064
+  )
+  expect_gt(
+    straddle(
+      function() zl_graph(function(x) x$a * 2, p, list(a = c(100, 100))),
+      cap = 50000
+    ),
+    80000 - 1
+  )
+  # a file's tensors, and a store converted for saving
+  q <- zl_params()
+  zl_param(q, "w", c(100, 100))
+  path <- withr::local_tempfile(fileext = ".gguf")
+  zl_save(q, path)
+  expect_identical(straddle(function() zl_load(path)), 40064)
+  expect_identical(
+    straddle(function() zl_save(q, withr::local_tempfile(), type = "f16")),
+    60000
+  )
+  # training: parameters, gradients and two moments, against the cap the
+  # graph was made under
+  trainer <- function() {
+    g <- zl_graph(
+      function(x) {
+        list(loss = zl_sum(zl_crossprod(zl_param_tensor(q, "w"), x$x)))
+      },
+      q,
+      list(x = c(100, 1)),
+      loss = "loss"
+    )
+    zl_trainer(g, zl_sgd())
+  }
+  expect_identical(straddle(trainer, cap = 1e5), 160000)
+  # a gradient: its backward graph, against the cap of the trainer's graph
+  grad <- function() {
+    g <- zl_graph(
+      function(x) {
+        h <- zl_crossprod(zl_param_tensor(q, "w"), x$x)
+        list(loss = zl_sum(h * h * h))
+      },
+      q,
+      list(x = c(100, 1000)),
+      loss = "loss"
+    )
+    zl_grad(zl_trainer(g, zl_sgd()), "w")
+  }
+  expect_gt(straddle(grad, cap = 1.3e6), 1.3e6)
 })
 
 test_that("every condition class inherits its root", {

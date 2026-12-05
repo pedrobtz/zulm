@@ -5,16 +5,28 @@
 test_that("sizes of 2^31 and NA are refused, not passed to ggml as -2^31", {
   p <- zl_params()
   run <- function(f) zl_graph(function(x) f(x$a), p, inputs = list(a = c(2, 3)))
-  expect_error(run(function(a) zl_pad(a, after = 2^31)), class = "zulm_invalid_argument")
-  expect_error(run(function(a) zl_rope(a, a, n_dims = NA)), class = "zulm_invalid_argument")
-  expect_error(run(function(a) zl_time_embedding(a, dim = 2^31)), class = "zulm_invalid_argument")
+  expect_error(
+    run(function(a) zl_pad(a, after = 2^31)),
+    class = "zulm_invalid_argument"
+  )
+  expect_error(
+    run(function(a) zl_rope(a, a, n_dims = NA)),
+    class = "zulm_invalid_argument"
+  )
+  expect_error(
+    run(function(a) zl_time_embedding(a, dim = 2^31)),
+    class = "zulm_invalid_argument"
+  )
 })
 
 test_that("a choice outside the allowed values is zulm_invalid_argument", {
   p <- zl_params()
   run <- function(f) zl_graph(function(x) f(x$a), p, inputs = list(a = c(2, 2)))
   expect_error(run(function(a) zl_tri(a, "x")), class = "zulm_invalid_argument")
-  expect_error(run(function(a) zl_gelu(a, approximate = "x")), class = "zulm_invalid_argument")
+  expect_error(
+    run(function(a) zl_gelu(a, approximate = "x")),
+    class = "zulm_invalid_argument"
+  )
   expect_error(run(function(a) zl_tri(a, NA)), class = "zulm_invalid_argument")
   # partial matching still works, as with match.arg()
   expect_s3_class(run(function(a) zl_tri(a, "upper_s")), "zl_graph")
@@ -26,8 +38,11 @@ test_that("a choice outside the allowed values is zulm_invalid_argument", {
 
 test_that("a parameter larger than the memory cap is refused before R allocates it", {
   p <- zl_params()
-  err <- expect_error(zl_param(p, "w", c(1e5, 1e5), init = zl_init_ones()), class = "zulm_memory_error")
-  expect_identical(err$requested, 4e10)
+  err <- expect_error(
+    zl_param(p, "w", c(1e5, 1e5), init = zl_init_ones()),
+    class = "zulm_memory_error"
+  )
+  expect_identical(err$requested, 4e10 + 64)
   expect_identical(zl_param_names(p), character())
 })
 
@@ -45,7 +60,10 @@ test_that("an operation on a permuted view with unit dimensions copies it first"
 test_that("gradients ggml cannot carry back through a permutation are refused", {
   # a copy of a permuted gradient: ggml's CONT backward asserts contiguity
   expect_error(
-    train_once(function(w) zl_permute(zl_cont(w), c(4, 3, 2, 1)), dim = c(3, 1, 8, 2)),
+    train_once(
+      function(w) zl_permute(zl_cont(w), c(4, 3, 2, 1)),
+      dim = c(3, 1, 8, 2)
+    ),
     class = "zulm_unsupported_backward"
   )
   # a broadcast operand's gradient, reduced from rows that are not dense
@@ -61,10 +79,13 @@ test_that("gradients ggml cannot carry back through a permutation are refused", 
   # a node handed two transposed gradients by views that are canonical
   # again (t(t(w))), which the forward layout does not show
   expect_error(
-    train_once(function(w) {
-      h <- zl_t(w)
-      zl_t(h) - zl_t(h)
-    }, dim = c(8, 4)),
+    train_once(
+      function(w) {
+        h <- zl_t(w)
+        zl_t(h) - zl_t(h)
+      },
+      dim = c(8, 4)
+    ),
     class = "zulm_unsupported_backward"
   )
   # a node handed two gradients, one with rows not dense
@@ -79,14 +100,22 @@ test_that("gradients ggml cannot carry back through a permutation are refused", 
 
 test_that("permutations whose gradients ggml can carry still train", {
   # the first axis stays first: rows stay dense
-  expect_true(is.finite(train_once(function(w) zl_permute(w * w, c(1, 3, 2, 4)))))
+  expect_true(is.finite(train_once(function(w) {
+    zl_permute(w * w, c(1, 3, 2, 4))
+  })))
   # a parameter permuted once, its gradient copied by ggml-opt
   expect_true(is.finite(train_once(function(w) zl_permute(w, c(2, 1, 3, 4)))))
-  expect_true(is.finite(train_once(function(w) zl_permute(zl_reshape(w, c(16, 16)), c(2, 1)))))
+  expect_true(is.finite(train_once(function(w) {
+    zl_permute(zl_reshape(w, c(16, 16)), c(2, 1))
+  })))
 })
 
 test_that("clipping reads a parameter's permuted gradient through dense rows (patch P7)", {
-  loss <- train_once(function(w) zl_permute(w, c(4, 3, 2, 1)), dim = c(1, 1, 1, 4), clip_norm = 1)
+  loss <- train_once(
+    function(w) zl_permute(w, c(4, 3, 2, 1)),
+    dim = c(1, 1, 1, 4),
+    clip_norm = 1
+  )
   expect_identical(loss, 4)
 })
 
@@ -94,7 +123,11 @@ test_that("labels that depend on a parameter are refused in training", {
   p <- zl_params()
   zl_param(p, "w", c(3, 2), init = zl_init_ones())
   g <- zl_graph(
-    function(x) list(loss = zl_cross_entropy(x$logits, zl_softmax(zl_param_tensor(p, "w")))),
+    function(x) {
+      list(
+        loss = zl_cross_entropy(x$logits, zl_softmax(zl_param_tensor(p, "w")))
+      )
+    },
     p,
     inputs = list(logits = c(3, 2)),
     loss = "loss"
@@ -106,7 +139,14 @@ test_that("a half-precision product cannot carry a gradient to its second operan
   p <- zl_params()
   zl_param(p, "w", c(4, 3), init = zl_init_ones())
   g <- zl_graph(
-    function(x) list(loss = zl_sum(zl_crossprod(zl_cast(x$a, "f16"), zl_param_tensor(p, "w")))),
+    function(x) {
+      list(
+        loss = zl_sum(zl_crossprod(
+          zl_cast(x$a, "f16"),
+          zl_param_tensor(p, "w")
+        ))
+      )
+    },
     p,
     inputs = list(a = c(4, 2)),
     loss = "loss"
@@ -136,7 +176,9 @@ test_that("a metadata type outside GGUF's range is zulm_file_error", {
   )
   withr::defer(unlink(unlist(cases)))
   expect_s3_class(zl_load(path), "zl_params")
-  for (bad in cases) expect_error(zl_load(bad), class = "zulm_file_error")
+  for (bad in cases) {
+    expect_error(zl_load(bad), class = "zulm_file_error")
+  }
 })
 
 test_that("a tensor type outside ggml's range is zulm_file_error", {
@@ -153,7 +195,9 @@ test_that("a tensor type outside ggml's range is zulm_file_error", {
   )
   withr::defer(unlink(unlist(cases)))
   expect_s3_class(zl_load(path), "zl_params")
-  for (bad in cases) expect_error(zl_load(bad), class = "zulm_file_error")
+  for (bad in cases) {
+    expect_error(zl_load(bad), class = "zulm_file_error")
+  }
 })
 
 test_that("a causal mask on non-square scores runs instead of asserting", {
@@ -188,8 +232,14 @@ test_that("a GGUF header claiming more data than the file holds allocates nothin
   }
   cuts <- lapply(c(15L, 16L, 17L), cut)
   withr::defer(unlink(unlist(cuts)))
-  expect_identical(zl_param_get(zl_load(cuts[[1]]), "zzzz"), zl_param_get(p, "zzzz"))
-  expect_identical(zl_param_get(zl_load(cuts[[2]]), "zzzz"), zl_param_get(p, "zzzz"))
+  expect_identical(
+    zl_param_get(zl_load(cuts[[1]]), "zzzz"),
+    zl_param_get(p, "zzzz")
+  )
+  expect_identical(
+    zl_param_get(zl_load(cuts[[2]]), "zzzz"),
+    zl_param_get(p, "zzzz")
+  )
   expect_error(zl_load(cuts[[3]]), class = "zulm_file_error")
 })
 
@@ -198,7 +248,11 @@ test_that("rope refuses an odd head width instead of copying past it", {
   # first dimension it read and wrote one element past each row (ASan)
   p <- zl_params()
   run <- function(d, n_dims) {
-    zl_graph(function(x) zl_rope(x$a, x$i, n_dims), p, inputs = list(a = d, i = zl_int(d[3])))
+    zl_graph(
+      function(x) zl_rope(x$a, x$i, n_dims),
+      p,
+      inputs = list(a = d, i = zl_int(d[3]))
+    )
   }
   expect_error(run(c(5, 2, 3), 4), class = "zulm_shape_error")
   expect_error(run(c(3, 1, 2), 2), class = "zulm_shape_error")

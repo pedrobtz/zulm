@@ -5,8 +5,9 @@
 on:
   # No `push:`: a pull request already checks its merge with main,
   # and the schedule checks main (r-actions README, "Pushes to main").
+  # Gated by r-actions' changes.yml below: a documentation-only pull
+  # request skips every job but the gate.
   pull_request:
-    paths-ignore: ['**.md', '.agents/**', '_pkgdown.yml', 'docs/**']
 
 name: portability
 
@@ -18,7 +19,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    uses: pedrobtz/r-actions/.github/workflows/changes.yml@v1
+    with:
+      name: portability
+
   native:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs-only != 'true' }}
     strategy:
       fail-fast: false
       matrix:

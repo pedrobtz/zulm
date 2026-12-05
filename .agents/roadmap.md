@@ -50,7 +50,7 @@ CI column shows `—`.
 | 14 | [v0.1.0 readiness](#stage-14--v010-readiness) | — | [#16](https://github.com/pedrobtz/zulm/issues/16) | [#36](https://github.com/pedrobtz/zulm/pull/36) | 2026-10-16 |
 | 15 | [ggml v1.2.0](#stage-15--ggml-v120) | full | [#44](https://github.com/pedrobtz/zulm/issues/44) | [#51](https://github.com/pedrobtz/zulm/pull/51) | 2026-12-04 |
 | 16 | [Optimiser state and exact resumption](#stage-16--optimiser-state-and-exact-resumption) | full | [#45](https://github.com/pedrobtz/zulm/issues/45) | [#53](https://github.com/pedrobtz/zulm/pull/53) | 2026-12-04 |
-| 17 | [Assurance](#stage-17--assurance) | quick | [#46](https://github.com/pedrobtz/zulm/issues/46) | | |
+| 17 | [Assurance](#stage-17--assurance) | quick | [#46](https://github.com/pedrobtz/zulm/issues/46) | [#62](https://github.com/pedrobtz/zulm/pull/62) | 2026-12-05 |
 | 18 | [Full CI](#stage-18--full-ci) | full | [#47](https://github.com/pedrobtz/zulm/issues/47) | | |
 | 19 | [v0.1.0 readiness, again](#stage-19--v010-readiness-again) | full | [#48](https://github.com/pedrobtz/zulm/issues/48) | | |
 | 20 | [Review](#stage-20--review) | full | [#49](https://github.com/pedrobtz/zulm/issues/49) | | |
@@ -923,6 +923,33 @@ an issue.
 
 **Design.** §11.
 
+**As done (2026-12-05).** `.agents/assurance.md` declares all five
+kinds and holds 17 boundary, 9 object and 16 limit rows. `assurance.yml`
+runs with `ungated-jobs: fail`, and `acceptance`, `build-flags`,
+`interop` and `portability` are gated through `changes.yml` (#38). The
+gaps the audit found and closed here: the memory cap straddled on every
+path, where `zl_param()`'s check in R now counts a tensor as the store
+does (data and 64 bytes); parameter names at 63 and 64 bytes; the
+thread cap; the graph cache's cap; a store and a graph from another
+variant; an iterator and a graph cache restored from `saveRDS()`;
+objects made before a fork; the view-offset refusal (#52); and the
+safetensors and trainer-state files zulm writes, read by the
+`safetensors` and `gguf` Python packages in `interop`. The fuzz
+`reach-floor`s are 38% (graph), 30% (files) and 8% (arrow) of the
+lines, a little under the quick run's 41.3%, 32.6% and 9.4%. Deviations:
+- `alloc-failure` runs in the full profile only (dispatch or
+  `full-ci`), not on every pull request: it installs every variant with
+  one compiler process, about four minutes, before it sweeps, which the
+  quick profile's five minutes cannot hold. Its first sweep, run
+  locally with the workflow's interposer, found the process killed on
+  many paths (#55). That is a bug, for Stage 18.
+- `mutation` is not wired: Mull needs a C test binary, and zulm tests
+  its C only inside R (#57, after 0.1.0).
+- #56, a training graph past `GGML_DEFAULT_GRAPH_SIZE` reaching a ggml
+  assertion, is a bug, not a missing test: its Limits row stays
+  `gap #56` until Stage 18 fixes it. Its refusal's class is a design
+  decision.
+
 ## Stage 18 — Full CI
 
 **Issue.** [#47](https://github.com/pedrobtz/zulm/issues/47), sub-issue of
@@ -1037,6 +1064,21 @@ submission is left.
 - Quantised weights, mixed-precision training, flash attention in
   training graphs, custom operations through the table, special
   functions through `zuspecial` (§2, Later).
+- Assurance gaps of Stage 17, each a test that knows the answer where
+  today's checks know less (2026-12-05):
+  - mutation testing (#57): Mull needs a C test binary that embeds R
+    and runs the suite, which no stage plans;
+  - value oracles in the fuzz targets (#58): each needs an hour-long
+    run to settle, and the suite already compares every operation, file
+    format and stream with an oracle;
+  - the 100 MiB safetensors header cap (#59): a straddle writes 200 MiB
+    of files, and the cap only bounds one allocation sized from the
+    file;
+  - the 64 KiB log buffer (#60): it carries diagnostics only, and the
+    test needs a C entry point of its own;
+  - Arrow releases when `zl_next()` fails mid-stream (#61): the error
+    path keeps the batch where the finalizer releases it, and the test
+    needs the C test stream to fail on purpose.
 
 ## Open questions
 
