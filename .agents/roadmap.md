@@ -51,7 +51,7 @@ CI column shows `—`.
 | 15 | [ggml v1.2.0](#stage-15--ggml-v120) | full | [#44](https://github.com/pedrobtz/zulm/issues/44) | [#51](https://github.com/pedrobtz/zulm/pull/51) | 2026-12-04 |
 | 16 | [Optimiser state and exact resumption](#stage-16--optimiser-state-and-exact-resumption) | full | [#45](https://github.com/pedrobtz/zulm/issues/45) | [#53](https://github.com/pedrobtz/zulm/pull/53) | 2026-12-04 |
 | 17 | [Assurance](#stage-17--assurance) | quick | [#46](https://github.com/pedrobtz/zulm/issues/46) | [#62](https://github.com/pedrobtz/zulm/pull/62), [#63](https://github.com/pedrobtz/zulm/pull/63) | 2026-12-05 |
-| 18 | [Full CI](#stage-18--full-ci) | full | [#47](https://github.com/pedrobtz/zulm/issues/47) | | |
+| 18 | [Full CI](#stage-18--full-ci) | full | [#47](https://github.com/pedrobtz/zulm/issues/47) | [#66](https://github.com/pedrobtz/zulm/pull/66) | 2026-12-05 |
 | 19 | [v0.1.0 readiness, again](#stage-19--v010-readiness-again) | full | [#48](https://github.com/pedrobtz/zulm/issues/48) | | |
 | 20 | [Review](#stage-20--review) | full | [#49](https://github.com/pedrobtz/zulm/issues/49) | | |
 
@@ -989,6 +989,26 @@ submitted.
   last commit.
 
 **Design.** §11, §13.
+
+**As done (2026-12-05).** The full profile dispatched on main (3c8fa20)
+was green except `alloc-failure`, which found #55, and `measure`'s
+`targets` job. #55 is fixed as design §13.2 records: allocating ggml
+calls run under the guard, every glue allocation is checked, a failed
+one is `zulm_memory_error` and the session goes on, and `zulm_info()`
+reads its build record once, when the variant loads. The tests sweep
+the store, graph, trainer, GGUF and safetensors paths with a hook that
+fails the n-th allocation; on Windows they found `ggml_fopen()`, whose
+path conversion aborts when its allocation fails, so the glue opens files
+under the guard too. `alloc-failure` requires each phase's count of
+`zulm_memory_error` runs from its first green sweep: 15 (store), 59
+(graph), 173 (train) and 301 (files). The quick profile builds with `MAKEFLAGS=-j4`
+in R-CMD-check, gctorture and pkgdown. Deviations:
+- `measure`'s Toto row is best-effort. It needs `zutsfm`, a private
+  repository the job's token cannot read; the job installs it with
+  `continue-on-error` and skips the row without it.
+- The in-suite allocation sweeps skip under valgrind (`VALGRIND_OPTS`):
+  a backend abandoned after a failed computation is leaked on purpose,
+  and valgrind fails on any definite leak.
 
 ## Stage 19 — v0.1.0 readiness, again
 

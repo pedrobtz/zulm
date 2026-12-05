@@ -2545,6 +2545,34 @@ R's list is linked, so P5 is not needed for the check (R does not list
 `fork`, `execlp` or `prctl`); it stays a candidate for upstream. The
 `build-flags` workflow fails if any listed symbol returns.
 
+**Allocation failures (Stage 18, 2026-12-05, #55).** A failed allocation
+is `zulm_memory_error`, never a crash, and the session goes on.
+- `zlm_compat.h` routes ggml's `malloc`, `calloc` and `realloc` through
+  wrappers in `zlm_log.c`, and `zlm_alloc.h` does the same for the glue.
+  A wrapper that gets `NULL` for more than 0 bytes calls
+  `zlm_alloc_failed()`. ggml's own error log records about memory
+  (`posix_memalign`, buffer allocators, gguf's caught `bad_alloc`) call
+  it too.
+- Under a guard, `zlm_alloc_failed()` throws, before ggml can use the
+  `NULL` or assert on it, and the guard returns `ZLM_STATUS_MEMORY`.
+  Every allocating ggml call in the glue runs under `zlm_guarded()`.
+  Computations run under `zlm_guarded_alloc()`, which arms only this:
+  allocation happens before the workers start, and an assertion in a
+  kernel stays fatal.
+- The CPU backend's work buffer is a `new[]` whose pointer dangles if it
+  throws, so a backend whose computation ran out of memory is abandoned:
+  unregistered and leaked, never freed. Its graph makes a new one on its
+  next run. A trainer whose step ran out of memory is marked failed;
+  `ggml-opt`'s state is then unknown, so the trainer is
+  `zulm_stale_error` from then on.
+- Outside a guard the wrapper returns `NULL`, and the glue checks it.
+- `zujson` has no class for memory errors, so the safetensors reader and
+  writer map its "out of memory" and "failed to allocate"
+  messages to `zulm_memory_error`.
+- The test hook `zlm_alloc_fail_()` fails the n-th allocation through
+  the wrappers. The tests sweep each kind of call with it, and
+  `alloc-failure.yml` sweeps every `malloc` with an interposer.
+
 ### 13.3 Everywhere
 
 - C17 for the glue and ggml's C, C++17 for the shim and ggml's C++

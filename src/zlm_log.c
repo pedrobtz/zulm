@@ -8,9 +8,11 @@
  */
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #if defined(_WIN32)
 #include <io.h>
+#include <malloc.h>
 #else
 #include <unistd.h>
 #endif
@@ -83,11 +85,77 @@ size_t zlm_log_take(char *out, size_t cap, int *dropped) {
   return n;
 }
 
-/* ggml_log_set() callback: called from any thread, never touches R. */
+/* ggml_log_set() callback: called from any thread, never touches R.
+   ggml_aligned_malloc() and the buffer allocators report a failed
+   allocation only here, with a record at error level, before they return
+   NULL, and the GGUF reader a std::bad_alloc it caught (it checks every
+   length against the file first, so that is memory, not the file): under
+   a guard each is an allocation failure (zlm_shim.cpp). */
 void zlm_ggml_log(enum ggml_log_level level, const char *text, void *user) {
   (void) user;
   zlm_log_record((int) level, text, strlen(text));
+  if (level == GGML_LOG_LEVEL_ERROR &&
+      (strstr(text, "insufficient memory") != NULL || strstr(text, "failed to allocate") != NULL ||
+       strstr(text, "bad_alloc") != NULL)) {
+    zlm_alloc_failed();
+  }
 }
+
+/* ---- allocation (design §13.2) ------------------------------------------
+   ggml's malloc, calloc and realloc (zlm_compat.h) and the glue's
+   (zlm_alloc.h) come here. A NULL result for a request of more than 0
+   bytes calls zlm_alloc_failed(), which unwinds to the guard when one is
+   active. The tests make one allocation fail with zlm_alloc_fail_at(n),
+   as the alloc-failure workflow's interposer does; the count is read only
+   while that is armed. */
+
+static long zlm_fail_at = 0;
+static long zlm_count = 0;
+
+void zlm_alloc_fail_at(long n) {
+  zlm_count = 0;
+  zlm_fail_at = n > 0 ? n : (n < 0 ? -1 : 0);
+}
+
+long zlm_alloc_count(void) {
+  return zlm_count;
+}
+
+/* zlm_fail_at: 0 off, n > 0 fail the n-th, -1 count only */
+static int zlm_fail_now(void) {
+  if (zlm_fail_at == 0) return 0;
+  if (++zlm_count != zlm_fail_at) return 0;
+  zlm_fail_at = 0;
+  return 1;
+}
+
+void *zlm_malloc(size_t n) {
+  void *p = zlm_fail_now() ? NULL : malloc(n);
+  if (p == NULL && n > 0) zlm_alloc_failed();
+  return p;
+}
+
+void *zlm_calloc(size_t n, size_t size) {
+  void *p = zlm_fail_now() ? NULL : calloc(n, size);
+  if (p == NULL && n > 0 && size > 0) zlm_alloc_failed();
+  return p;
+}
+
+void *zlm_realloc(void *p, size_t n) {
+  void *q = zlm_fail_now() ? NULL : realloc(p, n);
+  if (q == NULL && n > 0) zlm_alloc_failed();
+  return q;
+}
+
+#if defined(_WIN32)
+/* ggml_aligned_malloc() on Windows returns _aligned_malloc()'s result
+   without a log record. */
+void *zlm_aligned_malloc(size_t n, size_t alignment) {
+  void *p = _aligned_malloc(n, alignment);
+  if (p == NULL && n > 0) zlm_alloc_failed();
+  return p;
+}
+#endif
 
 int zlm_vfprintf(FILE *stream, const char *fmt, va_list ap) {
   if (!zlm_is_tag(stream)) {

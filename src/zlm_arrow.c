@@ -19,6 +19,7 @@
 #include "zlm_arrow_abi.h"
 #include "zlm_graph.h"
 #include "zlm_r.h"
+#include "zlm_alloc.h"
 
 enum {
   K_F32, K_F64, K_I8, K_I16, K_I32, K_I64, K_BOOL, K_DICT,

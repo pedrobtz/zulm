@@ -38,3 +38,8 @@ jobs:
       # CRAN's NOSUGGESTS flavour, in the full profile: the package must
       # degrade without nanoarrow, testthat and withr (design §11).
       nosuggests: true
+      # Installing compiles every variant: about 200 s on one core, most
+      # of the quick profile's five minutes. Four jobs, as the runners
+      # have four cores (Stage 18).
+      env: |
+        MAKEFLAGS=-j4

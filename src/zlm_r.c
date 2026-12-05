@@ -1,6 +1,8 @@
 /* zlm_r.c: classed R conditions raised from the C glue (design §10). */
 #include "zlm_r.h"
 
+#include "zlm_glue.h"
+
 #include <stdarg.h>
 #include <stdio.h>
 
@@ -57,6 +59,14 @@ void zlm_raise_memory(double requested, double allowed, const char *what) {
   zlm_raise("zulm_memory_error", extra,
             "%s needs %.0f bytes, more than getOption(\"zulm.max_bytes\") allows (%.0f).",
             what, requested, allowed);
+}
+
+const char *zlm_status_class(int status) {
+  switch (status) {
+    case ZLM_STATUS_ENGINE: return "zulm_engine_error";
+    case ZLM_STATUS_MEMORY: return "zulm_memory_error";
+    default: return "zulm_internal_error";
+  }
 }
 
 void zlm_warn_range(R_xlen_t n, const char *what) {

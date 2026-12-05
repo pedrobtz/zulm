@@ -27,3 +27,7 @@ jobs:
     permissions:
       contents: write
     uses: pedrobtz/r-actions/.github/workflows/pkgdown.yml@v1
+    with:
+      # the site installs zulm, every variant: four compile jobs (Stage 18)
+      env: |
+        MAKEFLAGS=-j4

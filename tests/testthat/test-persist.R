@@ -177,3 +177,28 @@ test_that("zl_load() reads a trainer-state file's parameters without its moments
   zl_save(q, path)
   expect_identical(zl_param_names(zl_load(path)), "zulm.opt.m.w")
 })
+
+test_that("a failed allocation saving or loading GGUF is zulm_memory_error (#55)", {
+  skip_if_leak_checked()
+  p <- make_store()
+  path <- withr::local_tempfile(fileext = ".gguf")
+  zl_save(p, path, type = "f16", metadata = list(by = "zulm", n = 1:3))
+  want <- readBin(path, "raw", file.size(path))
+  raised <- sweep_allocs(
+    function() {
+      out <- withr::local_tempfile(fileext = ".gguf")
+      zl_save(p, out, type = "f16", metadata = list(by = "zulm", n = 1:3))
+      readBin(out, "raw", file.size(out))
+    },
+    function(bytes) expect_identical(bytes, want)
+  )
+  expect_gt(raised, 0L)
+  raised <- sweep_allocs(
+    function() zl_load(path),
+    function(q) {
+      expect_identical(zl_param_get(q, "w"), zl_param_get(p, "w"))
+      expect_identical(attr(q, "metadata")$n, 1:3)
+    }
+  )
+  expect_gt(raised, 0L)
+})

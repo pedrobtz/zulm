@@ -22,6 +22,11 @@ __attribute__((noreturn))
 #endif
 void zlm_raise_memory(double requested, double allowed, const char *what);
 
+/* The condition class of a failed guard's ZLM_STATUS_* code (zlm_glue.h):
+   zulm_engine_error for an assertion, zulm_memory_error when memory ran
+   out, zulm_internal_error otherwise. */
+const char *zlm_status_class(int status);
+
 /* Signals a zulm_range_warning (design §6.1). */
 void zlm_warn_range(R_xlen_t n, const char *what);
 

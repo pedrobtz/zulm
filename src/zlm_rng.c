@@ -28,6 +28,7 @@
 #include "zlm_r.h"
 #include "zlm_rng.h"
 #include "zurand.h"
+#include "zlm_alloc.h"
 
 static const zurand_api *zlm_zr = NULL;
 

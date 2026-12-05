@@ -105,6 +105,9 @@ SEXP zlm_graph_compute(SEXP gptr, SEXP which);
 SEXP zlm_graph_info(SEXP gptr);
 SEXP zlm_graph_call_of(SEXP gptr, struct ggml_tensor *t);
 void zlm_graph_check_indices(zlm_graph *g);
+/* One run of a ready graph whose indices were checked; no R calls. */
+enum { ZLM_RUN_OK = 0, ZLM_RUN_MEMORY = 1, ZLM_RUN_INTERRUPT = 2, ZLM_RUN_FAILED = 3 };
+int zlm_graph_run(zlm_graph *g, char *msg, size_t cap);
 int zlm_graph_index_status(const zlm_graph *g, char *msg, size_t cap);
 SEXP zlm_graph_output(SEXP gptr, SEXP index);
 SEXP zlm_noise(SEXP gptr, SEXP key, SEXP dist, SEXP offset, SEXP dims, SEXP call);

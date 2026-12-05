@@ -32,6 +32,11 @@
   `?"zulm-conditions"` for the classes. Allocations are checked against
   `getOption("zulm.max_bytes")` (4 GiB by default).
 
+* When the system runs out of memory, building or running a graph,
+  training, or reading and writing a file is a `zulm_memory_error` rather
+  than a crash, and the session goes on (#55). A trainer whose step ran
+  out of memory cannot be used again and is a `zulm_stale_error`.
+
 * Graphs: `zl_graph()` builds a graph once from an R function, `zl_int()`
   declares integer inputs, `zl_forward()` runs it any number of times on
   new inputs, and `zl_graph_info()` describes it.

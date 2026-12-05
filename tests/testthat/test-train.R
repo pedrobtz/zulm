@@ -706,3 +706,70 @@ test_that("a trainer from another variant is stale", {
   expect_error(zl_trainer_save(a$tr, path), class = "zulm_stale_error")
   expect_error(zl_trainer_load(a$tr, path), class = "zulm_stale_error")
 })
+
+test_that("a failed allocation in a trainer is zulm_memory_error (#55)", {
+  skip_if_leak_checked()
+  withr::local_seed(55)
+  d <- linear_data()
+  # a fresh store and trainer per run: a step changes the parameters
+  run <- function() {
+    p <- zl_params()
+    zl_param(p, "w", c(3, 1), init = zl_init_zeros())
+    tr <- zl_trainer(linear_graph(p), zl_adamw(lr = 0.05))
+    l1 <- zl_step(tr, d)
+    l2 <- zl_step(tr, d)
+    list(loss = c(l1, l2), grad = zl_grad(tr, "w"))
+  }
+  want <- run()
+  raised <- sweep_allocs(run, function(out) expect_identical(out, want))
+  expect_gt(raised, 0L)
+  expect_identical(run(), want)
+})
+
+test_that("a trainer whose step ran out of memory is stale (#55)", {
+  skip_if_leak_checked()
+  withr::local_seed(56)
+  d <- linear_data()
+  p <- zl_params()
+  zl_param(p, "w", c(3, 1), init = zl_init_zeros())
+  g <- linear_graph(p)
+  tr <- zl_trainer(g, zl_sgd(lr = 0.1))
+  zlm_call("zlm_alloc_fail_", 1)
+  expect_error(zl_step(tr, d), class = "zulm_memory_error")
+  zlm_call("zlm_alloc_fail_", 0)
+  expect_error(zl_step(tr, d), class = "zulm_stale_error")
+  expect_error(zl_reset(tr), class = "zulm_stale_error")
+  # gradients are computed on the graph, which is intact
+  expect_length(zl_grad(tr, "w"), 3L)
+  # the graph and its store go on: another trainer trains them
+  tr2 <- zl_trainer(g, zl_sgd(lr = 0.1))
+  expect_true(is.finite(zl_step(tr2, d)))
+  rm(tr)
+  gc()
+})
+
+test_that("a failed allocation saving or loading a trainer is zulm_memory_error (#55)", {
+  skip_if_leak_checked()
+  withr::local_seed(57)
+  a <- two_param_trainer(zl_adamw(lr = 0.05))
+  d <- linear_data()
+  zl_step(a$tr, d)
+  path <- withr::local_tempfile(fileext = ".gguf")
+  zl_trainer_save(a$tr, path)
+  want <- readBin(path, "raw", file.size(path))
+  raised <- sweep_allocs(
+    function() {
+      out <- withr::local_tempfile(fileext = ".gguf")
+      zl_trainer_save(a$tr, out)
+      readBin(out, "raw", file.size(out))
+    },
+    function(bytes) expect_identical(bytes, want)
+  )
+  expect_gt(raised, 0L)
+  b <- two_param_trainer(zl_adamw(lr = 0.05))
+  raised <- sweep_allocs(function() zl_trainer_load(b$tr, path))
+  expect_gt(raised, 0L)
+  zl_trainer_load(b$tr, path)
+  expect_identical(zl_param_get(b$p, "w"), zl_param_get(a$p, "w"))
+  expect_identical(zl_step(b$tr, d), zl_step(a$tr, d))
+})

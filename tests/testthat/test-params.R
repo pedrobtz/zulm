@@ -51,7 +51,10 @@ test_that("f16 and bf16 values are within their rounding", {
 test_that("values beyond the type's range become infinite with a warning", {
   p <- zl_params()
   zl_param(p, "w", 3, init = zl_init_zeros())
-  expect_warning(zl_param_set(p, "w", c(1e39, -1e39, 1)), class = "zulm_range_warning")
+  expect_warning(
+    zl_param_set(p, "w", c(1e39, -1e39, 1)),
+    class = "zulm_range_warning"
+  )
   expect_identical(zl_param_get(p, "w"), c(Inf, -Inf, 1))
   zl_param(p, "h", 2, type = "f16", init = zl_init_zeros())
   expect_warning(zl_param_set(p, "h", c(1e5, 1)), class = "zulm_range_warning")
@@ -111,7 +114,26 @@ test_that("stores print a summary", {
 test_that("tensors keep their addresses as the store grows", {
   p <- zl_params()
   zl_param(p, "first", 3, init = zl_init_ones())
-  for (i in 1:50) zl_param(p, paste0("p", i), c(10, 10))
+  for (i in 1:50) {
+    zl_param(p, paste0("p", i), c(10, 10))
+  }
   expect_identical(zl_param_get(p, "first"), rep(1, 3))
   expect_length(zl_param_names(p), 51L)
+})
+
+test_that("a failed allocation in a store is zulm_memory_error (#55)", {
+  skip_if_leak_checked()
+  p <- zl_params()
+  raised <- sweep_allocs(
+    function() {
+      zl_param(p, paste0("w", length(zl_param_names(p))), c(3, 2))
+      zl_param_set(p, zl_param_names(p)[[1L]], matrix(0.5, 3, 2))
+    }
+  )
+  expect_gt(raised, 0L)
+  # the store is intact: every parameter added is whole and settable
+  for (nm in zl_param_names(p)) {
+    zl_param_set(p, nm, matrix(1:6 / 4, 3, 2))
+    expect_identical(zl_param_get(p, nm), matrix(1:6 / 4, 3, 2))
+  }
 })

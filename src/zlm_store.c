@@ -16,6 +16,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <errno.h>
 #include <string.h>
 
 #include "ggml.h"
@@ -24,8 +25,10 @@
 #include "ggml-cpu.h"
 #include "gguf.h"
 #include "zlm_glue.h"
+#include "zlm_pool.h"
 #include "zlm_r.h"
 #include "zlm_store.h"
+#include "zlm_alloc.h"
 
 SEXP zlm_store_tag = NULL;
 
@@ -310,10 +313,7 @@ static int store_add_batch(zlm_store *s, int count, const char **names,
   if (!store_reserve(s, count)) {
     zlm_raise("zulm_memory_error", R_NilValue, "Out of memory growing the parameter store.");
   }
-  struct ggml_init_params params = {
-    (size_t) count * ggml_tensor_overhead() + 1024, NULL, true
-  };
-  struct ggml_context *ctx = ggml_init(params);
+  struct ggml_context *ctx = zlm_ggml_init((size_t) count * ggml_tensor_overhead() + 1024, 1);
   if (ctx == NULL) {
     zlm_raise("zulm_memory_error", R_NilValue, "Out of memory creating tensor metadata.");
   }
@@ -321,7 +321,7 @@ static int store_add_batch(zlm_store *s, int count, const char **names,
     struct ggml_tensor *t = ggml_new_tensor(ctx, types[i], GGML_MAX_DIMS, ne[i]);
     ggml_set_name(t, names[i]);
   }
-  ggml_backend_buffer_t buf = ggml_backend_alloc_ctx_tensors_from_buft(ctx, ggml_backend_cpu_buffer_type());
+  ggml_backend_buffer_t buf = zlm_alloc_tensors(ctx);
   if (buf == NULL) {
     ggml_free(ctx);
     zlm_raise("zulm_memory_error", R_NilValue, "Out of memory allocating %.0f bytes for %s.",
@@ -585,51 +585,113 @@ static const char *log_detail(char *buf, size_t cap) {
   return n > 0 ? buf : "no detail";
 }
 
+/* One metadata value from R, read on the main thread before the guarded
+   writer runs: strings translated, every vector's data pointer taken
+   (an ALTREP vector is expanded here, where R may allocate). */
+typedef struct {
+  const char *key;
+  int type; /* STRSXP, INTSXP, REALSXP or LGLSXP; 0 to skip */
+  R_xlen_t n;
+  const char **strs;
+  const int *ints;
+  const double *reals;
+  const int8_t *bools;
+} zlm_meta_kv;
+
+static zlm_meta_kv *meta_prepare(SEXP meta) {
+  R_xlen_t n = Rf_xlength(meta);
+  zlm_meta_kv *kv = (zlm_meta_kv *) R_alloc((size_t) (n > 0 ? n : 1), sizeof *kv);
+  SEXP keys = Rf_getAttrib(meta, R_NamesSymbol);
+  for (R_xlen_t i = 0; i < n; i++) {
+    SEXP v = VECTOR_ELT(meta, i);
+    zlm_meta_kv *e = &kv[i];
+    memset(e, 0, sizeof *e);
+    e->key = Rf_translateCharUTF8(STRING_ELT(keys, i));
+    e->n = Rf_xlength(v);
+    e->type = TYPEOF(v);
+    switch (e->type) {
+      case STRSXP: {
+        const char **strs = (const char **) R_alloc((size_t) (e->n > 0 ? e->n : 1), sizeof(char *));
+        for (R_xlen_t k = 0; k < e->n; k++) strs[k] = Rf_translateCharUTF8(STRING_ELT(v, k));
+        e->strs = strs;
+      } break;
+      case INTSXP: e->ints = INTEGER(v); break;
+      case REALSXP: e->reals = REAL(v); break;
+      case LGLSXP: {
+        int8_t *b = (int8_t *) R_alloc((size_t) (e->n > 0 ? e->n : 1), 1);
+        for (R_xlen_t k = 0; k < e->n; k++) b[k] = (int8_t) (LOGICAL(v)[k] != 0);
+        e->bools = b;
+      } break;
+      default: e->type = 0; break;
+    }
+  }
+  return kv;
+}
+
+/* Sets one prepared metadata value; no R calls. */
+static void set_meta(struct gguf_context *g, const zlm_meta_kv *e) {
+  size_t n = (size_t) e->n;
+  switch (e->type) {
+    case STRSXP:
+      if (n == 1) gguf_set_val_str(g, e->key, e->strs[0]);
+      else gguf_set_arr_str(g, e->key, e->strs, n);
+      break;
+    case INTSXP:
+      if (n == 1) gguf_set_val_i32(g, e->key, e->ints[0]);
+      else gguf_set_arr_data(g, e->key, GGUF_TYPE_INT32, e->ints, n);
+      break;
+    case REALSXP:
+      if (n == 1) gguf_set_val_f64(g, e->key, e->reals[0]);
+      else gguf_set_arr_data(g, e->key, GGUF_TYPE_FLOAT64, e->reals, n);
+      break;
+    case LGLSXP:
+      if (n == 1) gguf_set_val_bool(g, e->key, e->bools[0] != 0);
+      else gguf_set_arr_data(g, e->key, GGUF_TYPE_BOOL, e->bools, n);
+      break;
+    default:
+      break;
+  }
+}
+
+/* Everything the GGUF writer does, under the guard: gguf's C++ allocates
+   in every call, and asserts on a repeated tensor name. */
 struct save_job {
-  struct gguf_context *g;
+  zlm_store *s;
   const char *path;
+  enum ggml_type to;
+  const zlm_meta_kv *meta;
+  R_xlen_t n_meta;
+  const int *ranks;
+  int n_ranks;
+  void (*add_kv)(struct gguf_context *, void *);
+  void *ud;
+  void **converted;
+  const struct ggml_tensor *extra;
+  int n_extra;
+  struct gguf_context *g;
   int ok;
 };
 
 static void save_body(void *data) {
   struct save_job *j = (struct save_job *) data;
-  j->ok = gguf_write_to_file(j->g, j->path, false);
-}
-
-/* Sets one metadata value from R: a character, integer, double or
-   logical vector without NA (checked in R). */
-static void set_meta(struct gguf_context *g, const char *key, SEXP v) {
-  R_xlen_t n = Rf_xlength(v);
-  switch (TYPEOF(v)) {
-    case STRSXP:
-      if (n == 1) {
-        gguf_set_val_str(g, key, Rf_translateCharUTF8(STRING_ELT(v, 0)));
-      } else {
-        const char **strs = (const char **) R_alloc((size_t) n, sizeof(char *));
-        for (R_xlen_t i = 0; i < n; i++) strs[i] = Rf_translateCharUTF8(STRING_ELT(v, i));
-        gguf_set_arr_str(g, key, strs, (size_t) n);
-      }
-      break;
-    case INTSXP:
-      if (n == 1) gguf_set_val_i32(g, key, INTEGER(v)[0]);
-      else gguf_set_arr_data(g, key, GGUF_TYPE_INT32, INTEGER(v), (size_t) n);
-      break;
-    case REALSXP:
-      if (n == 1) gguf_set_val_f64(g, key, REAL(v)[0]);
-      else gguf_set_arr_data(g, key, GGUF_TYPE_FLOAT64, REAL(v), (size_t) n);
-      break;
-    case LGLSXP:
-      if (n == 1) {
-        gguf_set_val_bool(g, key, LOGICAL(v)[0] != 0);
-      } else {
-        int8_t *b = (int8_t *) R_alloc((size_t) n, 1);
-        for (R_xlen_t i = 0; i < n; i++) b[i] = (int8_t) (LOGICAL(v)[i] != 0);
-        gguf_set_arr_data(g, key, GGUF_TYPE_BOOL, b, (size_t) n);
-      }
-      break;
-    default:
-      break;
+  j->g = gguf_init_empty();
+  for (R_xlen_t i = 0; i < j->n_meta; i++) set_meta(j->g, &j->meta[i]);
+  if (j->n_ranks > 0) {
+    gguf_set_arr_data(j->g, ZLM_RANKS_KEY, GGUF_TYPE_INT32, j->ranks, (size_t) j->n_ranks);
   }
+  if (j->add_kv != NULL) j->add_kv(j->g, j->ud);
+  zlm_store *s = j->s;
+  for (int i = 0; i < s->n; i++) {
+    struct ggml_tensor *t = s->tensors[i];
+    if (s->kinds[i] != ZLM_KIND_PARAM) continue;
+    gguf_add_tensor(j->g, t);
+    if (t->type != j->to) {
+      gguf_set_tensor_type(j->g, t->name, j->to);
+      gguf_set_tensor_data(j->g, t->name, j->converted[i]);
+    }
+  }
+  for (int i = 0; i < j->n_extra; i++) gguf_add_tensor(j->g, &j->extra[i]);
+  j->ok = gguf_write_to_file(j->g, j->path, false);
 }
 
 /* Converts a tensor's data to `to` into a fresh malloc'd buffer. */
@@ -672,11 +734,7 @@ void zlm_store_write(zlm_store *s, const char *fname, enum ggml_type to, SEXP me
   /* R allocations first: nothing below raises until g is freed */
   int n_ranks = s->n + n_extra;
   int *saved_ranks = (int *) R_alloc((size_t) (n_ranks > 0 ? n_ranks : 1), sizeof(int));
-  SEXP keys = Rf_getAttrib(meta, R_NamesSymbol);
-  struct gguf_context *g = gguf_init_empty();
-  for (R_xlen_t i = 0; i < Rf_xlength(meta); i++) {
-    set_meta(g, Rf_translateCharUTF8(STRING_ELT(keys, i)), VECTOR_ELT(meta, i));
-  }
+  zlm_meta_kv *kv = meta_prepare(meta);
   /* state tensors are not saved (design §6.9) */
   int n_saved = 0;
   for (int i = 0; i < s->n; i++) {
@@ -685,46 +743,39 @@ void zlm_store_write(zlm_store *s, const char *fname, enum ggml_type to, SEXP me
   for (int i = 0; i < n_extra; i++) {
     saved_ranks[n_saved++] = extra_ranks[i];
   }
-  if (n_saved > 0) {
-    gguf_set_arr_data(g, ZLM_RANKS_KEY, GGUF_TYPE_INT32, saved_ranks, (size_t) n_saved);
-  }
-  if (add_kv != NULL) add_kv(g, ud);
   void **converted = (void **) calloc((size_t) (s->n > 0 ? s->n : 1), sizeof(void *));
   int failed = converted == NULL;
   for (int i = 0; i < s->n && !failed; i++) {
     struct ggml_tensor *t = s->tensors[i];
-    if (s->kinds[i] != ZLM_KIND_PARAM) continue;
-    gguf_add_tensor(g, t);
-    if (t->type != to) {
-      converted[i] = convert_data(t, to);
-      if (converted[i] == NULL) {
-        failed = 1;
-        break;
-      }
-      gguf_set_tensor_type(g, t->name, to);
-      gguf_set_tensor_data(g, t->name, converted[i]);
-    }
-  }
-  for (int i = 0; i < n_extra && !failed; i++) {
-    gguf_add_tensor(g, &extra[i]);
+    if (s->kinds[i] != ZLM_KIND_PARAM || t->type == to) continue;
+    converted[i] = convert_data(t, to);
+    failed = converted[i] == NULL;
   }
   char msg[2048] = "";
   int status = ZLM_STATUS_OK;
-  struct save_job job = { g, fname, 0 };
+  struct save_job job = {
+    s, fname, to, kv, Rf_xlength(meta), saved_ranks, n_saved, add_kv, ud, converted, extra, n_extra, NULL, 0
+  };
   if (!failed) {
+    errno = 0;
     status = zlm_guarded(save_body, &job, msg, sizeof msg);
   }
+  /* gguf_write_to_file() fails when fopen() does, whose FILE is allocated */
+  int no_memory = errno == ENOMEM;
   for (int i = 0; i < s->n && converted != NULL; i++) {
     free(converted[i]);
   }
   free(converted);
-  gguf_free(g);
-  if (failed) {
+  if (job.g != NULL) gguf_free(job.g);
+  if (failed || status == ZLM_STATUS_MEMORY) {
     zlm_raise("zulm_memory_error", R_NilValue, "Out of memory converting the store for saving.");
   }
   char detail[1024];
   if (status != ZLM_STATUS_OK) {
     file_error("Could not write '%s': %s", fname, msg);
+  }
+  if (!job.ok && no_memory) {
+    zlm_raise("zulm_memory_error", R_NilValue, "Out of memory writing '%s'.", fname);
   }
   if (!job.ok) {
     file_error("Could not write '%s': %s", fname, log_detail(detail, sizeof detail));
@@ -841,10 +892,19 @@ SEXP zlm_store_load(SEXP path, SEXP max_bytes, SEXP keep_types, SEXP with_opt) {
   char msg[2048] = "";
   char detail[1024];
   struct load_job job = { fname, NULL };
+  errno = 0;
   int status = zlm_guarded(load_body, &job, msg, sizeof msg);
+  /* gguf_init_from_file() fails when fopen() does, whose FILE is allocated */
+  int no_memory = errno == ENOMEM;
   if (status != ZLM_STATUS_OK) {
     if (job.g) gguf_free(job.g);
+    if (status == ZLM_STATUS_MEMORY) {
+      zlm_raise("zulm_memory_error", R_NilValue, "Out of memory reading '%s'.", fname);
+    }
     file_error("'%s' is not a valid GGUF file: %s", fname, msg);
+  }
+  if (job.g == NULL && no_memory) {
+    zlm_raise("zulm_memory_error", R_NilValue, "Out of memory reading '%s'.", fname);
   }
   if (job.g == NULL) {
     file_error("'%s' is not a valid GGUF file: %s", fname, log_detail(detail, sizeof detail));
@@ -906,8 +966,10 @@ SEXP zlm_store_load(SEXP path, SEXP max_bytes, SEXP keep_types, SEXP with_opt) {
      allocated: a short file must not make zl_load() reserve what its
      header claims (a fuzz finding of the files target) */
   if (n > 0) {
-    FILE *fs = ggml_fopen(fname, "rb");
+    errno = 0;
+    FILE *fs = zlm_fopen(fname, "rb");
     if (fs == NULL) {
+      if (errno == ENOMEM) zlm_raise("zulm_memory_error", R_NilValue, "Out of memory opening '%s'.", fname);
       file_error("Could not open '%s': %s", fname, "fopen failed");
     }
     double fsize = zlm_fseek(fs, 0, SEEK_END) == 0 ? (double) zlm_ftell(fs) : -1.0;
@@ -930,8 +992,10 @@ SEXP zlm_store_load(SEXP path, SEXP max_bytes, SEXP keep_types, SEXP with_opt) {
   if (n > 0) {
     store_add_batch(s, (int) n, names, ne, ranks, types, Rf_asReal(max_bytes), "The file's tensors");
   }
-  FILE *f = n > 0 ? ggml_fopen(fname, "rb") : NULL;
+  errno = 0;
+  FILE *f = n > 0 ? zlm_fopen(fname, "rb") : NULL;
   if (n > 0 && f == NULL) {
+    if (errno == ENOMEM) zlm_raise("zulm_memory_error", R_NilValue, "Out of memory opening '%s'.", fname);
     file_error("Could not open '%s': %s", fname, "fopen failed");
   }
   int bad = 0;

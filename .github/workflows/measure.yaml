@@ -118,9 +118,14 @@ jobs:
           use-public-rspm: true
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
-          # the TimesFM block's torch reference, and Toto 2.0 4M through
-          # zutsfm's zulm-runtime branch (which brings torch)
-          extra-packages: any::torch, any::hfhub, any::jsonlite, github::pedrobtz/zutsfm@zulm-runtime
+          # the TimesFM block's torch reference
+          extra-packages: any::torch, any::hfhub, any::jsonlite
+      - name: zutsfm, for the Toto 2.0 4M row
+        # zutsfm's repository is private, and this job's token cannot read
+        # it: tools/run-benchmarks leaves the Toto row out when zutsfm is
+        # not installed, rather than the whole job failing (Stage 18)
+        continue-on-error: true
+        run: Rscript -e 'pak::pak("github::pedrobtz/zutsfm@zulm-runtime")'
       - name: A library of its own for zulm
         # builds of zulm stay out of the cached dependency library that
         # other jobs restore: a -march=native build there crashed covr's

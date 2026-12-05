@@ -27,6 +27,7 @@ typedef struct zlm_trainer {
   int adamw;                    /* the optimiser: AdamW, or SGD */
   int accumulate;               /* ggml-opt's opt_period */
   int period_i;                 /* ggml-opt's opt_i: steps into the accumulation period */
+  int failed;                   /* a step ran out of memory: never used again */
   double bytes_live; /* counted in zlm_live_add() until freed */
 } zlm_trainer;
 

@@ -29,6 +29,17 @@ jobs:
       fail-fast: false
       matrix:
         phase: [store, graph, train, files]
+        # the runs that ended in zulm_memory_error in the first green sweep
+        # (#55): fewer means a path no longer reaches zulm's own refusal
+        include:
+          - phase: store
+            hits: 15
+          - phase: graph
+            hits: 59
+          - phase: train
+            hits: 173
+          - phase: files
+            hits: 301
     name: alloc-failure (${{ matrix.phase }})
     uses: pedrobtz/r-actions/.github/workflows/alloc-failure.yml@v1
     with:
@@ -36,12 +47,18 @@ jobs:
       baseline-run: R_ENABLE_JIT=0 Rscript tools/alloc-exercise.R ${{ matrix.phase }} setup
       # every allocation of the phase: the largest, files, makes about 1 600
       max-allocations: 2000
-      # zulm's own refusal, or R's when the failed allocation is R's
-      expect-pattern: "zulm_memory_error|cannot allocate|could not allocate|memory exhausted|allocation of .* failed"
+      # zulm's own refusal, or R's when the failed allocation is R's: its
+      # vectors, a lazy-load's fopen() (strerror's "Cannot allocate
+      # memory") and its radix sort ("Could not allocate saveds",
+      # "Failed to realloc working memory"); or bash's, the shell that R's
+      # front end runs as, whose own allocations the sweep's positions
+      # also count ("xmalloc: out of virtual memory")
+      expect-pattern: "zulm_memory_error|[Cc]annot allocate|[Cc]ould not allocate|Failed to realloc|memory exhausted|allocation of .* failed|xmalloc: out of virtual memory"
       # R's own crashes on a failed allocation, outside zulm's code: its
-      # regex engine, gzfile() and read.dcf() (zulm_info() reads the build
-      # record with it)
+      # regex engine, gzfile() and read.dcf() (zulm reads its build record
+      # with it once, when it loads)
       ignore-crash-pattern: "^ 1: (grepl?|sub|gsub|regexpr|strsplit|gzfile|read\\.dcf)\\("
       # the runs whose failure zulm itself reported
       target-pattern: "zulm_memory_error"
+      min-target-hits: ${{ matrix.hits }}
       timeout-minutes: 60

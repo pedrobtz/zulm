@@ -26,6 +26,7 @@
 #include "zlm_arrow.h"
 
 #include "../inst/include/zulm.h"
+#include "zlm_alloc.h"
 
 #if defined(_MSC_VER)
 #define ZLM_TLS __declspec(thread)
@@ -300,10 +301,10 @@ static int api_compute(zulm_graph *g) {
   if (gr->state != ZLM_GRAPH_READY) return fail(ZULM_ESTALE, "This graph is not ready.");
   int rc = zlm_graph_index_status(gr, zlm_api_msg, sizeof zlm_api_msg);
   if (rc != 0) return rc;
-  zlm_prepare_backend(gr->backend);
-  enum ggml_status st = ggml_backend_graph_compute(gr->backend, gr->gf_fwd);
-  if (zlm_interrupted()) return fail(ZULM_EINTERRUPT, "The computation was interrupted.");
-  if (st != GGML_STATUS_SUCCESS) return fail(ZULM_EFAILED, "ggml failed to compute the graph (status %d).", (int) st);
+  char msg[256];
+  rc = zlm_graph_run(gr, msg, sizeof msg);
+  if (rc == ZLM_RUN_INTERRUPT) return fail(ZULM_EINTERRUPT, "%s", msg);
+  if (rc != ZLM_RUN_OK) return fail(ZULM_EFAILED, "%s", msg);
   return ok();
 }
 
