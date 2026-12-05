@@ -945,10 +945,17 @@ lines, a little under the quick run's 41.3%, 32.6% and 9.4%. Deviations:
   many paths (#55). That is a bug, for Stage 18.
 - `mutation` is not wired: Mull needs a C test binary, and zulm tests
   its C only inside R (#57, after 0.1.0).
-- #56, a training graph past `GGML_DEFAULT_GRAPH_SIZE` reaching a ggml
-  assertion, is a bug, not a missing test: its Limits row stays
-  `gap #56` until Stage 18 fixes it. Its refusal's class is a design
-  decision.
+- #56, a training graph past `GGML_DEFAULT_GRAPH_SIZE`, reached a ggml
+  assertion; at 2049 nodes and leaves its first step aborted the
+  process. It is fixed here rather than in Stage 18: `zl_trainer()`
+  counts `ggml-opt`'s graphs on a copy and refuses with
+  `zulm_invalid_argument`, the maintainer's decision, recorded in design
+  §6.2.
+- **Deviation (2026-12-05).** Quick-profile checks over five minutes on
+  this pull request: R-CMD-check ubuntu-latest (release) 7m43s to 9m04s,
+  clang23 6m12s to 7m01s, build-flags macos-15-intel 5m06s to 6m03s,
+  gctorture 5m01s to 5m46s, pkgdown 5m23s and rchk 5m01s. Tuning them
+  is left to Stage 18.
 
 ## Stage 18 — Full CI
 
