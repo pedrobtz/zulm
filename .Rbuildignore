@@ -6,6 +6,7 @@
 ^pkgdown$
 ^CLAUDE\.md$
 ^src/Makevars$
+^src/Makevars\.win$
 ^tools$
 ^cran-comments\.md$
 ^vignettes/articles$

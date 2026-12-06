@@ -4,3 +4,4 @@
 Makevars
 symbols.rds
 zlm_v/*.map
+Makevars.win
