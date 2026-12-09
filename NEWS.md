@@ -1,4 +1,4 @@
-# zulm 0.1.0
+# zulm (development version)
 
 * Initial CRAN release: computation graphs of tensors, built in R and run
   on the CPU through a bundled 'ggml', with automatic differentiation, the

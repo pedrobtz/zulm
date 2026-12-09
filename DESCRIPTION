@@ -1,6 +1,6 @@
 Package: zulm
 Title: Tensor Graphs, Training and Inference on 'ggml'
-Version: 0.1.0
+Version: 0.0.0.9000
 Authors@R: c(
     person("Pedro", "Baltazar", , "pedrobtz@gmail.com", role = c("aut", "cre", "cph")),
     person("The ggml authors", role = "cph",
