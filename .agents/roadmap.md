@@ -53,7 +53,7 @@ CI column shows `—`.
 | 16 | [Optimiser state and exact resumption](#stage-16--optimiser-state-and-exact-resumption) | full | [#45](https://github.com/pedrobtz/zulm/issues/45) | [#53](https://github.com/pedrobtz/zulm/pull/53) | 2026-12-04 |
 | 17 | [Assurance](#stage-17--assurance) | quick | [#46](https://github.com/pedrobtz/zulm/issues/46) | [#62](https://github.com/pedrobtz/zulm/pull/62), [#63](https://github.com/pedrobtz/zulm/pull/63) | 2026-12-05 |
 | 18 | [Full CI](#stage-18--full-ci) | full | [#47](https://github.com/pedrobtz/zulm/issues/47) | [#66](https://github.com/pedrobtz/zulm/pull/66) | 2026-12-05 |
-| 19 | [v0.1.0 readiness, again](#stage-19--v010-readiness-again) | full | [#48](https://github.com/pedrobtz/zulm/issues/48) | | 2026-12-18 |
+| 19 | [v0.1.0 readiness, again](#stage-19--v010-readiness-again) | full | [#48](https://github.com/pedrobtz/zulm/issues/48) | [#116](https://github.com/pedrobtz/zulm/pull/116) | 2026-12-18 |
 | 20 | [Review](#stage-20--review) | full | [#49](https://github.com/pedrobtz/zulm/issues/49) | [#111](https://github.com/pedrobtz/zulm/pull/111) | |
 
 Stages 1 to 7 are the training substrate, in dependency order with the
