@@ -24,8 +24,9 @@ exit criteria. `CLAUDE.md` orients; the design decides.
 
 ## Current state
 
-Verified 2026-12-05: Stages 0 to 16 of the roadmap are merged; Stage 17
-(Assurance) is next. ggml v1.2.0's CPU subset is vendored and builds as
+Verified 2026-12-18: Stages 0 to 18 and 20 (Review) of the roadmap are
+merged, and Stage 19 sets `Version: 0.1.0` for the first release, on
+r-universe from `main`. CRAN is deferred (2026-12-18). ggml v1.2.0's CPU subset is vendored and builds as
 CPU-dispatched variants (Stage 1). Stores and GGUF (Stage 2), graphs and
 operations (Stage 3), training (Stage 4), zurand draws with fixed-order
 loss sums (Stage 5), modules and PyTorch fixtures (Stage 6), the thread
@@ -36,7 +37,7 @@ benchmarks (Stage 13), ggml v1.2.0 (Stage 15) and exact training
 resumption with `zl_trainer_save()` and `zl_trainer_load()` (Stage 16)
 exist. Patches P2, P7, P8, P10 and P12 are vendored; P1, P9 and P11 are
 upstream now. None has an upstream pull request yet (design §9.3).
-Submission waits for zurand on CRAN (Stage 19).
+A CRAN submission, when decided, waits for zurand on CRAN.
 
 ## Stage tracking
 
@@ -62,7 +63,7 @@ parent issue shows a progress bar such as "6 of 7".
 
 ## Versioning
 
-The package develops at `0.0.0.9000` and targets `0.1.0` for its first CRAN
+The package develops at `0.0.0.9000` and targets `0.1.0` for its first
 release. Set `Version: 0.1.0` and the matching `NEWS.md` heading when the
 package enters `Pre-flight`. Bump to `0.1.0.9000` only after CRAN accepts it.
 
