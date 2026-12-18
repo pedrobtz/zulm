@@ -2835,8 +2835,9 @@ Stages 5 and 9" reads zulm's Stages 6 and 12.
 For 0.2: with `zuexact`, reported losses are identical under
 regrouping; `zl_spectrum()` agrees with `zufft` and `stats::fft()`.
 
-**Status at Stage 14 (2026-10-15)**, each criterion with the test or CI
-job that holds it:
+**Status at Stage 19 (2026-12-18)**, each criterion with the test or CI
+job that holds it (first written at Stage 14, 2026-10-15; criterion 13
+added in Stage 16):
 
 | # | Held by | Status |
 | --- | --- | --- |
@@ -2844,7 +2845,7 @@ job that holds it:
 | 2 | `test-acceptance.R` in the `acceptance` workflow: loss ratio 18 %, bit-identical at one and two threads | met |
 | 3 | `test-grad.R`, `test-fixtures.R`, `test-train.R` ("clip_norm scales every gradient …") | met |
 | 4 | `test-hostile.R`, `test-graph-hostile.R`, `test-fuzz-findings.R`; the `fuzz` workflow | met |
-| 5 | `vendor` workflow and `tools/verify-ggml` (byte for byte); `test-train.R` (patches vendored) | **partly**: every bug fix has an upstream issue (§9.3, ggml#1660–1663); no pull request yet |
+| 5 | `vendor` workflow and `tools/verify-ggml` (byte for byte); `test-vendor.R` (patches vendored) | **partly**: P2, P8, P10 and P12 have upstream issues (§9.3, ggml#1661–1663, ggml#1716), P7 has none; no pull request yet |
 | 6 | `measure` workflow, `targets` job (§12) | **partly**: the `avx2` variant loads and the product target is met; the §1.1 step misses by 1.7 ms and two inference targets miss, recorded in §12 |
 | 7 | `test-c-table.R` (the `zulmclient` fixture package) | met |
 | 8 | `vendor` workflow and `tools/verify-ggml` (no pragma); `build-flags` (only `R_init_` exported, three platforms) | met |
