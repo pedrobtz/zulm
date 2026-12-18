@@ -19,8 +19,10 @@ Two use cases size the package:
   without Python, LibTorch or a GPU toolchain. The first consumer is
   zutsfm, which runs time-series foundation models.
 
-zulm is under development toward its first CRAN release; the
-[roadmap](https://github.com/pedrobtz/zulm/issues/1) tracks progress.
+zulm 0.1.0, its first release, is on
+[r-universe](https://pedrobtz.r-universe.dev); a CRAN release comes
+later. The [roadmap](https://github.com/pedrobtz/zulm/issues/1) tracks
+progress.
 
 ## Usage
 
@@ -101,7 +103,11 @@ installing machine:
 ``` r
 
 Sys.setenv(ZULM_CFLAGS = "-march=native", ZULM_CXXFLAGS = "-march=native")
-install.packages("zulm", type = "source")
+install.packages(
+  "zulm",
+  repos = c("https://pedrobtz.r-universe.dev", "https://cloud.r-project.org"),
+  type = "source"
+)
 ```
 
 It is only worth it on x86-64 CPUs with AVX-512; on arm64 and on AVX2
@@ -113,15 +119,19 @@ and the shipped ones.
 
 ## Installation
 
-Install the released version of zulm from CRAN:
+Install zulm from [r-universe](https://pedrobtz.r-universe.dev), which
+also has zurand, the random-number package it links to:
 
 ``` r
 
-install.packages("zulm")
+install.packages(
+  "zulm",
+  repos = c("https://pedrobtz.r-universe.dev", "https://cloud.r-project.org")
+)
 ```
 
-You can install the development version of zulm from
-[GitHub](https://github.com/pedrobtz/zulm) with:
+or the development version from
+[GitHub](https://github.com/pedrobtz/zulm):
 
 ``` r
 
