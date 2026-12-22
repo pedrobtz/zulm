@@ -268,6 +268,13 @@ request changes, compared with its merge base:
   check on Ubuntu R-release.
 - **Any other file** runs everything.
 
+Main is checked weekly: `R-CMD-check.yaml`, `coverage.yaml`, `fuzz.yaml`,
+`native-checks.yaml`, `vendor.yaml` run on Sundays between 11:13 and 11:33
+UTC, five minutes apart, in the package's own slot of the portfolio's
+weekend window. The `schedule:` triggers were removed on 2026-11-15, while
+the repository was private and Actions minutes were metered, and restored on
+2026-12-22 now that it is public.
+
 ## Vendored native code
 
 ggml's CPU subset (MIT), pinned at tag `v1.2.0`, lives under `src/ggml/`,
