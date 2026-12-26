@@ -26,6 +26,7 @@ a batch of sequences is c(dim, n, batch)."></head><body>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/training.html">Training a model</a></li>
+    <li><a class="dropdown-item" href="../articles/electricity.html">Forecasting electricity use</a></li>
     <li><a class="dropdown-item" href="../articles/pretrained.html">Running a pretrained block</a></li>
   </ul></li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
@@ -62,7 +63,7 @@ a batch of sequences is <code>c(dim, n, batch)</code>.</p>
 <span></span>
 <span><span class="fu">zl_attention</span><span class="op">(</span><span class="va">p</span>, <span class="va">name</span>, <span class="va">dim</span>, heads <span class="op">=</span> <span class="fl">1L</span>, causal <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
 <span></span>
-<span><span class="fu">zl_mlp</span><span class="op">(</span><span class="va">p</span>, <span class="va">name</span>, <span class="va">dim</span>, hidden <span class="op">=</span> <span class="fl">4</span> <span class="op">*</span> <span class="va">dim</span>, act <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"swiglu"</span>, <span class="st">"silu"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu">zl_mlp</span><span class="op">(</span><span class="va">p</span>, <span class="va">name</span>, <span class="va">dim</span>, hidden <span class="op">=</span> <span class="fl">4</span> <span class="op">*</span> <span class="va">dim</span>, act <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"swiglu"</span>, <span class="st">"silu"</span>, <span class="st">"gelu"</span><span class="op">)</span><span class="op">)</span></span>
 <span></span>
 <span><span class="fu">zl_block</span><span class="op">(</span><span class="va">p</span>, <span class="va">name</span>, <span class="va">dim</span>, <span class="va">heads</span>, causal <span class="op">=</span> <span class="cn">TRUE</span>, hidden <span class="op">=</span> <span class="fl">4</span> <span class="op">*</span> <span class="va">dim</span><span class="op">)</span></span>
 <span></span>
@@ -124,7 +125,7 @@ a batch of sequences is <code>c(dim, n, batch)</code>.</p>
 
 
 <dt id="arg-act">act<a class="anchor" aria-label="anchor" href="#arg-act"></a></dt>
-<dd><p><code>"swiglu"</code> or <code>"silu"</code>.</p></dd>
+<dd><p><code>"swiglu"</code>, <code>"silu"</code> or <code>"gelu"</code>.</p></dd>
 
 
 <dt id="arg-cond-dim">cond_dim<a class="anchor" aria-label="anchor" href="#arg-cond-dim"></a></dt>
@@ -158,9 +159,15 @@ the result has dims <code>c(dim, dim(idx))</code>. Initialised as N(0, 1).</p></
 normalisation, a shift <code>&lt;name&gt;.bias</code> (zeros).</p></li>
 <li><p><code>zl_attention()</code>: multi-head self-attention with linear projections
 <code>&lt;name&gt;.q</code>, <code>.k</code>, <code>.v</code> and <code>.o</code>, scaled by <code>1 / sqrt(dim / heads)</code>,
-causal by default.</p></li>
+causal by default. The function it returns takes <code>x</code>, <code>memory</code> and
+<code>dropout</code>: with <code>memory</code>, of dims <code>c(dim, m, batch)</code>, the queries come
+from <code>x</code> and the keys and values from <code>memory</code> (cross-attention, for
+which <code>causal</code> must be <code>FALSE</code>); <code>dropout</code> is the rate at which
+attention weights are dropped, as <code><a href="zl_dropout.html">zl_dropout()</a></code> does under the name
+<code>&lt;name&gt;.dropout</code>.</p></li>
 <li><p><code>zl_mlp()</code>: <code>down(swiglu(gate(x), up(x)))</code>, or <code>down(silu(up(x)))</code>
-with <code>act = "silu"</code>, with linears <code>&lt;name&gt;.gate</code>, <code>.up</code> and <code>.down</code>.</p></li>
+with <code>act = "silu"</code>, or the same with <code><a href="zl-arith.html">zl_gelu()</a></code>'s tanh form with
+<code>act = "gelu"</code>; linears <code>&lt;name&gt;.up</code>, <code>.down</code> and, for SwiGLU, <code>.gate</code>.</p></li>
 <li><p><code>zl_block()</code>: a pre-norm transformer block,
 <code>h = x + attn(norm1(x))</code>, then <code>h + mlp(norm2(h))</code>, with layer norms.</p></li>
 <li><p><code>zl_adaln()</code>: adaptive layer normalisation's modulation,

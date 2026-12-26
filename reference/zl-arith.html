@@ -30,6 +30,7 @@ cumulative sums along it. The others apply elementwise."></head><body>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/training.html">Training a model</a></li>
+    <li><a class="dropdown-item" href="../articles/electricity.html">Forecasting electricity use</a></li>
     <li><a class="dropdown-item" href="../articles/pretrained.html">Running a pretrained block</a></li>
   </ul></li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
@@ -113,9 +114,10 @@ cumulative sums along it. The others apply elementwise.</p>
 
 <dt id="arg-approximate">approximate<a class="anchor" aria-label="anchor" href="#arg-approximate"></a></dt>
 <dd><p>For <code>zl_gelu()</code>: <code>"none"</code> for the exact form with the
-error function (accurate to single precision), <code>"tanh"</code> for the tanh
-approximation, which 'ggml' evaluates through a half-precision table
-(accurate to about 1e-3).</p></dd>
+error function, <code>"tanh"</code> for the tanh approximation
+<code>x / 2 * (1 + tanh(sqrt(2 / pi) * (x + 0.044715 * x^3)))</code>, which has a
+gradient. It is within 5e-4 of the exact form, and is PyTorch's
+<code>approximate = "tanh"</code>.</p></dd>
 
 
 <dt id="arg-gate-up">gate, up<a class="anchor" aria-label="anchor" href="#arg-gate-up"></a></dt>
@@ -128,9 +130,10 @@ approximation, which 'ggml' evaluates through a half-precision table
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p><code>zl_cumsum()</code>, <code>zl_gelu()</code> and <code>zl_sigmoid()</code> have no gradient: they
-serve inference and sampling graphs, and training refuses them on a
-gradient path.</p>
+    <p><code>zl_cumsum()</code>, <code>zl_sigmoid()</code> and the exact form of <code>zl_gelu()</code> have no
+gradient: they serve inference and sampling graphs, and training refuses
+them on a gradient path. To train with GELU, use
+<code>zl_gelu(x, approximate = "tanh")</code>.</p>
     </div>
 
     <div class="section level2">

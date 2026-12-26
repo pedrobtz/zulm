@@ -64,6 +64,8 @@
   : Batches from Arrow streams
 - [`zl_cast()`](https://pedrobtz.github.io/zulm/reference/zl_cast.md) :
   Convert a tensor's type
+- [`zl_dropout()`](https://pedrobtz.github.io/zulm/reference/zl_dropout.md)
+  : Dropout
 - [`zl_flash_attention()`](https://pedrobtz.github.io/zulm/reference/zl_flash_attention.md)
   : Flash attention
 - [`zl_graph()`](https://pedrobtz.github.io/zulm/reference/zl_graph.md)

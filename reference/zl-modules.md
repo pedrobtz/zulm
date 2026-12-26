@@ -18,7 +18,7 @@ zl_norm(p, name, dim, type = c("layer", "rms"), affine = TRUE, eps = 1e-05)
 
 zl_attention(p, name, dim, heads = 1L, causal = TRUE)
 
-zl_mlp(p, name, dim, hidden = 4 * dim, act = c("swiglu", "silu"))
+zl_mlp(p, name, dim, hidden = 4 * dim, act = c("swiglu", "silu", "gelu"))
 
 zl_block(p, name, dim, heads, causal = TRUE, hidden = 4 * dim)
 
@@ -79,7 +79,7 @@ zl_time_embedding(t, dim, max_period = 10000)
 
 - act:
 
-  `"swiglu"` or `"silu"`.
+  `"swiglu"`, `"silu"` or `"gelu"`.
 
 - cond_dim:
 
@@ -115,10 +115,19 @@ tensor.
 
 - `zl_attention()`: multi-head self-attention with linear projections
   `<name>.q`, `.k`, `.v` and `.o`, scaled by `1 / sqrt(dim / heads)`,
-  causal by default.
+  causal by default. The function it returns takes `x`, `memory` and
+  `dropout`: with `memory`, of dims `c(dim, m, batch)`, the queries come
+  from `x` and the keys and values from `memory` (cross-attention, for
+  which `causal` must be `FALSE`); `dropout` is the rate at which
+  attention weights are dropped, as
+  [`zl_dropout()`](https://pedrobtz.github.io/zulm/reference/zl_dropout.md)
+  does under the name `<name>.dropout`.
 
 - `zl_mlp()`: `down(swiglu(gate(x), up(x)))`, or `down(silu(up(x)))`
-  with `act = "silu"`, with linears `<name>.gate`, `.up` and `.down`.
+  with `act = "silu"`, or the same with
+  [`zl_gelu()`](https://pedrobtz.github.io/zulm/reference/zl-arith.md)'s
+  tanh form with `act = "gelu"`; linears `<name>.up`, `.down` and, for
+  SwiGLU, `.gate`.
 
 - `zl_block()`: a pre-norm transformer block, `h = x + attn(norm1(x))`,
   then `h + mlp(norm2(h))`, with layer norms.

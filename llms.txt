@@ -205,6 +205,8 @@ pak::pak("pedrobtz/zulm")
   : Batches from Arrow streams
 - [`zl_cast()`](https://pedrobtz.github.io/zulm/reference/zl_cast.md) :
   Convert a tensor's type
+- [`zl_dropout()`](https://pedrobtz.github.io/zulm/reference/zl_dropout.md)
+  : Dropout
 - [`zl_flash_attention()`](https://pedrobtz.github.io/zulm/reference/zl_flash_attention.md)
   : Flash attention
 - [`zl_graph()`](https://pedrobtz.github.io/zulm/reference/zl_graph.md)
@@ -272,6 +274,12 @@ pak::pak("pedrobtz/zulm")
 
   Train a small generative model of event sequences, reproduce it bit
   for bit, save and resume it, and sample from it.
+
+- [Forecasting electricity
+  use](https://pedrobtz.github.io/zulm/articles/electricity.md):
+
+  Train a small encoder-decoder transformer on nine years of Swiss
+  electricity consumption, in R, and test it on a year it has not seen.
 
 - [Running a pretrained
   block](https://pedrobtz.github.io/zulm/articles/pretrained.md):

@@ -61,10 +61,11 @@ zl_swiglu(gate, up)
 
 - approximate:
 
-  For `zl_gelu()`: `"none"` for the exact form with the error function
-  (accurate to single precision), `"tanh"` for the tanh approximation,
-  which 'ggml' evaluates through a half-precision table (accurate to
-  about 1e-3).
+  For `zl_gelu()`: `"none"` for the exact form with the error function,
+  `"tanh"` for the tanh approximation
+  `x / 2 * (1 + tanh(sqrt(2 / pi) * (x + 0.044715 * x^3)))`, which has a
+  gradient. It is within 5e-4 of the exact form, and is PyTorch's
+  `approximate = "tanh"`.
 
 - gate, up:
 
@@ -76,9 +77,10 @@ A tensor.
 
 ## Details
 
-`zl_cumsum()`, `zl_gelu()` and `zl_sigmoid()` have no gradient: they
-serve inference and sampling graphs, and training refuses them on a
-gradient path.
+`zl_cumsum()`, `zl_sigmoid()` and the exact form of `zl_gelu()` have no
+gradient: they serve inference and sampling graphs, and training refuses
+them on a gradient path. To train with GELU, use
+`zl_gelu(x, approximate = "tanh")`.
 
 ## Examples
 

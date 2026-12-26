@@ -2,6 +2,7 @@
 <url><loc>https://pedrobtz.github.io/zulm/404.html</loc></url>
 <url><loc>https://pedrobtz.github.io/zulm/LICENSE-text.html</loc></url>
 <url><loc>https://pedrobtz.github.io/zulm/LICENSE.html</loc></url>
+<url><loc>https://pedrobtz.github.io/zulm/articles/electricity.html</loc></url>
 <url><loc>https://pedrobtz.github.io/zulm/articles/index.html</loc></url>
 <url><loc>https://pedrobtz.github.io/zulm/articles/pretrained.html</loc></url>
 <url><loc>https://pedrobtz.github.io/zulm/articles/training.html</loc></url>
@@ -19,6 +20,7 @@
 <url><loc>https://pedrobtz.github.io/zulm/reference/zl_adamw.html</loc></url>
 <url><loc>https://pedrobtz.github.io/zulm/reference/zl_arrow_batches.html</loc></url>
 <url><loc>https://pedrobtz.github.io/zulm/reference/zl_cast.html</loc></url>
+<url><loc>https://pedrobtz.github.io/zulm/reference/zl_dropout.html</loc></url>
 <url><loc>https://pedrobtz.github.io/zulm/reference/zl_flash_attention.html</loc></url>
 <url><loc>https://pedrobtz.github.io/zulm/reference/zl_graph.html</loc></url>
 <url><loc>https://pedrobtz.github.io/zulm/reference/zl_graph_cache.html</loc></url>
