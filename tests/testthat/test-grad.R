@@ -182,3 +182,33 @@ test_that("losses and zl_where() have gradients", {
   grad_check(function(x, p) zl_where(x$m, zl_param_tensor(p, "a"), zl_param_tensor(p, "b")),
              list(a = pred, b = target), list(m = c(4, 2)), list(m = m))
 })
+
+test_that("a matrix product's gradient has the same bits by tiles, by single rows and at any thread count (patch P13)", {
+  withr::local_seed(46)
+  old <- zl_threads()
+  withr::defer(zl_threads(old))
+  # the gradient of sum(t * crossprod(w, x)) by w is tcrossprod(x, t)
+  gradient <- function(x, t) {
+    p <- zl_params()
+    zl_param(p, "w", c(nrow(x), nrow(t)))
+    g <- zl_graph(function(i) list(loss = zl_sum(zl_crossprod(zl_param_tensor(p, "w"), i$x) * i$t)), p,
+                  list(x = dim(x), t = dim(t)), loss = "loss")
+    tr <- zl_trainer(g, zl_sgd(1))
+    zl_forward(tr$graph, list(x = x, t = t))
+    zl_grad(tr, "w")
+  }
+  # widths with and without a rest after whole vectors, more terms than a block of 32
+  for (n in c(1, 21, 64, 83)) {
+    x <- rand_array(c(n, 37))
+    t <- rand_array(c(11, 37))
+    zl_threads(1)
+    whole <- gradient(x, t)
+    expect_equal(whole, tcrossprod(x, t), tolerance = 1e-5)
+    rows <- vapply(1:11, function(i) as.vector(gradient(x, t[i, , drop = FALSE])), numeric(n))
+    expect_identical(as.vector(whole), as.vector(rows))
+    for (threads in 2:3) {
+      zl_threads(threads)
+      expect_identical(gradient(x, t), whole)
+    }
+  }
+})

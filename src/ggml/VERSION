@@ -7,6 +7,7 @@ patch: p07-opt-global-norm-clipping.patch
 patch: p08-c23-static-assert.patch
 patch: p10-function-pointer-types.patch
 patch: p12-opt-state-accessors.patch
+patch: p13-out-prod-rows.patch
 stripped: src/ggml-cpu/amx/mmq.cpp:2:#pragma GCC diagnostic ignored "-Wpedantic"
 stripped: src/ggml-cpu/amx/mmq.cpp:3:#pragma GCC diagnostic ignored "-Wunused-local-typedefs"
 stripped: src/ggml-cpu/arch/arm/repack.cpp:22:#pragma GCC diagnostic ignored "-Woverlength-strings"
@@ -51,7 +52,7 @@ e5cf5c8327f99ccb58461d8416e27bc38da01d9bd450e48f3df69bd34a81a47c  src/ggml-cpu/h
 340c84ac6a1c83d2218a15d6d71c1efb6ba1a5517162c2fde4baa0a9204af26b  src/ggml-cpu/hbm.h
 1e85170be8e4aadc3d744b58135e3db87c5b9b32eda020f64c27a76e36e18427  src/ggml-cpu/llamafile/sgemm.cpp
 6ec12aa9244a8ffb13ae56b2e391f905b1d152ae25ff45da6a66e18daf650b3b  src/ggml-cpu/llamafile/sgemm.h
-7df8c8fe58afd7344a20c83a77e911afb9b81ffd1bcb028ba2f68d0867c30d03  src/ggml-cpu/ops.cpp
+6eb58513e73b17ce51ad61184cfc0111d56912d0a81be5bd22ee16182d69f23e  src/ggml-cpu/ops.cpp
 4d59072371cfb04fe4d4081add65ec65c33677a9046000e47cea2f71a5083de5  src/ggml-cpu/ops.h
 6447ac34938660c396c63ea06e840f3ee714d606c36e1674fd09c9e56c3f9945  src/ggml-cpu/quants.c
 ec1212bb61b1dafca4f9f4375577fd5f2a9db3dab509cc60dde51cb50c29b680  src/ggml-cpu/quants.h
@@ -76,6 +77,6 @@ a85bd3ff50c91cb67d14221988544664dfe5975db0811b330dc4a2f385239de4  src/ggml-cpu/t
 d8ed2c13734cbbc5016011611b6acf14905a54a7d1a3b2c6c3389164dc068418  src/ggml-quants.h
 13a18d885393722b7c9f42d4cf8575a4d41699926d656f78a867fa4fac9dad20  src/ggml-threading.cpp
 9652729043ed91482392c1aa08af5d813190d0ace2e7982d2539d28240ab8d8b  src/ggml-threading.h
-8160bc3e5a3a5387b1d9560aa6151df164efe83a12626484bbce9ad9ab84b791  src/ggml-version.h
+f21a446e54f1940b6222efcf65afd5c80bc8eafe0f5114585ee44cf9d6dfe740  src/ggml-version.h
 6f129103ca8510ad01497e244e7b8632ec59d76e83211c99a447df72931d65f6  src/ggml.c
 318d8b4dd9ddb9907ea56673e11cfebbfb893e686c77ff3170f374643c54c5cc  src/gguf.cpp

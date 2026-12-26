@@ -1908,6 +1908,17 @@ now.
 | P10 | type-table functions called through their own types | UB (below) | none: vendored |
 | P11 | GGUF key type checked before it is a `gguf_type` | UB (below) | none; **upstream from v1.1.0, patch dropped 2026-12-04** |
 | P12 | optimiser state accessors in `ggml-opt` | missing (§6.6) | trainer state refused |
+| P13 | four rows at once in `OUT_PROD` | slow (below) | none: vendored |
+
+**Status, 2026-12-26.** P13 is vendored, with no upstream issue yet. The
+gradients of `MUL_MAT` are `OUT_PROD`, half the time of a small
+transformer's training step on an Apple M1 (`sample`, one thread): its
+f32 kernel updates one row at a time, and each FMA waits for the last.
+P13 updates four rows at once. Every element stays the same chain of FMAs
+in the same order, so results keep their bits at any thread count
+(`test-grad.R` compares against one row, which takes the old loop). The
+same gradients through `ggml_mul_mat()` and transposes were tried and
+rejected: they add nodes, and a training graph holds 2048 (§6.4).
 
 **Status, Stage 15 (2026-12-04).** `v1.2.0` (`4b32604`) is vendored
 with P2, P7, P8 and P10. `gguf.cpp` reads a key's type, an array's
