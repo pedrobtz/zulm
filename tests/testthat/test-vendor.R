@@ -49,7 +49,8 @@ test_that("the build carries exactly patches P2, P7, P8, P10 and P12 on v1.2.0",
       "p07-opt-global-norm-clipping.patch",
       "p08-c23-static-assert.patch",
       "p10-function-pointer-types.patch",
-      "p12-opt-state-accessors.patch"
+      "p12-opt-state-accessors.patch",
+      "p13-out-prod-rows.patch"
     )
   )
   tree <- ggml_tree()
