@@ -67,9 +67,10 @@ zl_swiglu(gate, up)
 \item{s}{A number.}
 
 \item{approximate}{For \code{zl_gelu()}: \code{"none"} for the exact form with the
-error function (accurate to single precision), \code{"tanh"} for the tanh
-approximation, which 'ggml' evaluates through a half-precision table
-(accurate to about 1e-3).}
+error function, \code{"tanh"} for the tanh approximation
+\code{x / 2 * (1 + tanh(sqrt(2 / pi) * (x + 0.044715 * x^3)))}, which has a
+gradient. It is within 5e-4 of the exact form, and is PyTorch's
+\code{approximate = "tanh"}.}
 
 \item{gate, up}{Tensors of the same shape.}
 }
@@ -85,9 +86,10 @@ in 'ggml'. A number on either side is a scale or an added constant.
 cumulative sums along it. The others apply elementwise.
 }
 \details{
-\code{zl_cumsum()}, \code{zl_gelu()} and \code{zl_sigmoid()} have no gradient: they
-serve inference and sampling graphs, and training refuses them on a
-gradient path.
+\code{zl_cumsum()}, \code{zl_sigmoid()} and the exact form of \code{zl_gelu()} have no
+gradient: they serve inference and sampling graphs, and training refuses
+them on a gradient path. To train with GELU, use
+\code{zl_gelu(x, approximate = "tanh")}.
 }
 \examples{
 p <- zl_params()

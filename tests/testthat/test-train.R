@@ -157,6 +157,10 @@ test_that("operations without a gradient are refused before ggml sees them", {
   }
   err <- refuse(function(w) zl_gelu(w), "GELU")
   expect_identical(err$call[[1]], quote(zl_gelu))
+  expect_no_error(zl_trainer(
+    zl_graph(function(x) list(loss = zl_sum(zl_gelu(zl_param_tensor(p, "w"), "tanh") * x$x)), p, list(x = c(4, 3)), loss = "loss"),
+    zl_sgd()
+  ))
   refuse(function(w) zl_sigmoid(w), "SIGMOID")
   refuse(function(w) zl_clamp(w, -1, 1), "CLAMP")
   refuse(function(w) zl_cumsum(w), "CUMSUM")

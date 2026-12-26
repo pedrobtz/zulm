@@ -106,6 +106,12 @@
   functions of tensors. They, the losses and two attention blocks in the
   styles of TimesFM and Toto are checked against PyTorch.
 
+* For training transformers: `zl_dropout()` drops elements at random, anew
+  at each step and the same at any thread count; `zl_attention()`'s
+  function takes a second sequence, `memory`, for cross-attention, and a
+  `dropout` rate for its weights; `zl_gelu(approximate = "tanh")` has a
+  gradient, and `zl_mlp()` offers it as `act = "gelu"`.
+
 * `zl_threads()` sets the number of threads for the session, capped at the
   available cores and at 2 while `R CMD check` limits cores. One persistent
   pool serves every computation, and is recreated in a forked process. A
