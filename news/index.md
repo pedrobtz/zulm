@@ -220,6 +220,10 @@
   [`zl_mlp()`](https://pedrobtz.github.io/zulm/reference/zl-modules.md)
   offers it as `act = "gelu"`.
 
+- Gradients of matrix products are computed four rows at a time, which
+  makes training a small transformer up to twice as fast, with the same
+  results to the last bit.
+
 - [`zl_threads()`](https://pedrobtz.github.io/zulm/reference/zl_threads.md)
   sets the number of threads for the session, capped at the available
   cores and at 2 while `R CMD check` limits cores. One persistent pool
