@@ -58,6 +58,20 @@ test_that("tanh has a gradient", {
   grad_check(function(x, p) zl_permute(zl_tanh(zl_param_tensor(p, "s")), c(1, 3, 2)) * 1, list(s = s))
 })
 
+test_that("GELU's tanh form has a gradient, also far from zero", {
+  withr::local_seed(48)
+  f <- function(x, p) zl_gelu(zl_param_tensor(p, "s"), "tanh")
+  grad_check(f, list(s = rand_array(c(4, 3), -2.5, 2.5)))
+  p <- zl_params()
+  zl_param(p, "s", 4)
+  zl_param_set(p, "s", c(-1e15, -40, 40, 1e15))
+  g <- zl_graph(function(x) list(y = f(x, p), loss = zl_sum(f(x, p) * x$w)), p, list(w = 4), loss = "loss")
+  tr <- zl_trainer(g, zl_sgd())
+  one <- list(w = rep(1, 4))
+  expect_identical(zl_forward(g, one)$y, f32(c(0, 0, 40, 1e15)))
+  expect_identical(zl_grad(tr, "s"), c(0, 0, 1, 1))
+})
+
 test_that("concat has a gradient along every axis, with unequal lengths", {
   # CONCAT has a backward pass from ggml 1.2.0
   withr::local_seed(47)

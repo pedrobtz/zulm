@@ -8,4 +8,5 @@ articles:
     navbar: ~
     contents:
       - articles/training
+      - articles/electricity
       - articles/pretrained

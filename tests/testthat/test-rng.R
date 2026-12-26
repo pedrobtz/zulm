@@ -189,3 +189,43 @@ test_that("zl_seed() takes seeds from 0 to .Machine$integer.max (#78)", {
     expect_error(zl_seed(s), class = "zulm_invalid_argument")
   }
 })
+
+test_that("zl_dropout() drops at its rate, keeps the mean and is drawn anew at each step", {
+  n <- 20000
+  p <- zl_params()
+  zl_param(p, "w", n, init = zl_init_ones())
+  zl_seed(5)
+  g <- zl_graph(
+    function(x) {
+      y <- zl_dropout(zl_param_tensor(p, "w") * x$one, 0.2, "drop")
+      list(y = y, u = zl_noise_uniform(n, "drop"), loss = zl_sum(y))
+    },
+    p,
+    list(one = 1),
+    loss = "loss"
+  )
+  out <- zl_forward(g, list(one = 1))
+  # exactly the elements whose draw is below the rate, and the rest scaled
+  expect_f32(out$y, ifelse(out$u < f32(0.2), 0, 1.25))
+  expect_equal(mean(out$y == 0), 0.2, tolerance = 0.05)
+  tr <- zl_trainer(g, zl_sgd(lr = 1e-9))
+  zl_step(tr, list(one = 1))
+  first <- zl_grad(tr, "w")
+  zl_step(tr, list(one = 1))
+  second <- zl_grad(tr, "w")
+  expect_true(all(first == 0 | abs(first - 1.25) < 1e-6))
+  expect_false(identical(first, second))
+})
+
+test_that("zl_dropout() at rate 0 changes nothing, and its rate is checked", {
+  p <- zl_params()
+  a <- rand_array(c(3, 2))
+  out <- run_graph(function(x) zl_dropout(x$a, 0, "d"), list(a = c(3, 2)), list(a = a))
+  expect_identical(out$output, a)
+  for (rate in list(1, -0.1, NA, "a", c(0.1, 0.2))) {
+    expect_error(
+      zl_graph(function(x) zl_dropout(x$a, rate, "d"), p, list(a = 2)),
+      class = "zulm_invalid_argument"
+    )
+  }
+})

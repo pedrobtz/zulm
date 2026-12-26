@@ -767,7 +767,8 @@ zl_sqr(x); zl_sqrt(x); zl_exp(x); zl_log(x); zl_abs(x)
 zl_sin(x); zl_cos(x)
 zl_cumsum(x)             # along the first dim; forward only
 # activations
-zl_relu(x); zl_silu(x); zl_softplus(x); zl_gelu(x)   # gelu: forward only
+zl_relu(x); zl_silu(x); zl_softplus(x); zl_gelu(x)   # gelu: the tanh form
+                                                     # trains, the exact one not
 zl_sigmoid(x)                                        # forward only
 zl_tanh(x)
 zl_swiglu(gate, up)
@@ -799,6 +800,7 @@ zl_mae(pred, target)
 # random draws inside the graph (forward-only, no gradient)
 zl_noise_normal(dim, stream, offset = 0)   # zurand, at the step count
 zl_noise_uniform(dim, stream, offset = 0)
+zl_dropout(x, rate, stream)                # from zl_noise_uniform()
 ```
 
 `zl_crossprod()` is ggml's `ggml_mul_mat()` under the name of the R
@@ -831,7 +833,8 @@ their bound on every `zl_forward()`, so the index must be a graph input.
 (ggml's `UPPER_DIAG`, since ggml calls the first dimension columns).
 `zl_gelu()` gained `approximate = c("none", "tanh")`: the exact form
 (`ggml_gelu_erf`) by default, as PyTorch's default, because ggml's tanh
-form reads an f16 table and is accurate to about 1e-3 only. A number
+form reads an f16 table and is accurate to about 1e-3 only (composed
+from `tanh` instead since 2026-12-26, §6.3). A number
 divided by a tensor is `ggml_fill` then `ggml_div`. Only f32 tensors
 enter operations: an f16 or bf16 parameter may be the weight of
 `zl_crossprod()`, the table of `zl_get_rows()` or the input of
@@ -918,8 +921,14 @@ patch (§9.3) lands upstream:
   `ggml_repeat_back`. Broadcast division with a gradient on the divisor
   is refused with `zulm_unsupported_backward` until patch P2 is
   vendored.
-- **GELU** is forward-only until upstream has its backward; the modules
-  default to SwiGLU and SiLU, which have one.
+- **GELU**'s exact form is forward-only until upstream has its backward.
+  Its tanh form is `x / 2 * (1 + tanh(...))`, composed since 2026-12-26:
+  `TANH` has a backward from `v1.1.1`, and the composition is also more
+  accurate than ggml's f16 table. The modules default to SwiGLU.
+- **Dropout** (`zl_dropout()`, 2026-12-26) is a product with a mask made
+  from `zl_noise_uniform()` and `step()`, so it inherits §7.2's
+  invariance; ggml has no dropout. It is absent from inference graphs by
+  construction (`rate = 0`), not by a mode switch.
 - **Attention** is the plain form: `crossprod(k, q)`, scale, causal
   mask (`ggml_tri` plus a filled `-Inf` triangle; `ggml_diag_mask_inf` until ggml 1.0), softmax, `crossprod(t(v), a)`. Upstream's
   softmax backward accepts a mask that needs no gradient, so
@@ -1890,7 +1899,7 @@ now.
 | P1 | `MEAN` backward accumulates | asserts (below) | `sum_rows` + scale; **upstream from v1.0.0, patch dropped 2026-11-15** |
 | P2 | `SUB`, `DIV` broadcast backward | asserts (below) | `a + neg(b)` |
 | P3 | `NORM` backward (LayerNorm) | missing | §6.3 composition |
-| P4 | `GELU` backward | missing | SwiGLU, SiLU |
+| P4 | `GELU` backward | missing | the tanh form, composed (§6.3) |
 | P5 | backtrace without `fork` | §13.3 | abort callback set |
 | P6 | backward hook for `CUSTOM` | missing | DFT by product |
 | P7 | global-norm clipping in `ggml-opt` | missing (§6.4) | `clip_norm` refused |

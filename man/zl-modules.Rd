@@ -20,7 +20,7 @@ zl_norm(p, name, dim, type = c("layer", "rms"), affine = TRUE, eps = 1e-05)
 
 zl_attention(p, name, dim, heads = 1L, causal = TRUE)
 
-zl_mlp(p, name, dim, hidden = 4 * dim, act = c("swiglu", "silu"))
+zl_mlp(p, name, dim, hidden = 4 * dim, act = c("swiglu", "silu", "gelu"))
 
 zl_block(p, name, dim, heads, causal = TRUE, hidden = 4 * dim)
 
@@ -53,7 +53,7 @@ zl_time_embedding(t, dim, max_period = 10000)
 
 \item{hidden}{The MLP's inner width.}
 
-\item{act}{\code{"swiglu"} or \code{"silu"}.}
+\item{act}{\code{"swiglu"}, \code{"silu"} or \code{"gelu"}.}
 
 \item{cond_dim}{The width of the conditioning tensor.}
 
@@ -84,9 +84,15 @@ the result has dims \code{c(dim, dim(idx))}. Initialised as N(0, 1).
 normalisation, a shift \verb{<name>.bias} (zeros).
 \item \code{zl_attention()}: multi-head self-attention with linear projections
 \verb{<name>.q}, \code{.k}, \code{.v} and \code{.o}, scaled by \code{1 / sqrt(dim / heads)},
-causal by default.
+causal by default. The function it returns takes \code{x}, \code{memory} and
+\code{dropout}: with \code{memory}, of dims \code{c(dim, m, batch)}, the queries come
+from \code{x} and the keys and values from \code{memory} (cross-attention, for
+which \code{causal} must be \code{FALSE}); \code{dropout} is the rate at which
+attention weights are dropped, as \code{\link[=zl_dropout]{zl_dropout()}} does under the name
+\verb{<name>.dropout}.
 \item \code{zl_mlp()}: \code{down(swiglu(gate(x), up(x)))}, or \code{down(silu(up(x)))}
-with \code{act = "silu"}, with linears \verb{<name>.gate}, \code{.up} and \code{.down}.
+with \code{act = "silu"}, or the same with \code{\link[=zl_gelu]{zl_gelu()}}'s tanh form with
+\code{act = "gelu"}; linears \verb{<name>.up}, \code{.down} and, for SwiGLU, \code{.gate}.
 \item \code{zl_block()}: a pre-norm transformer block,
 \code{h = x + attn(norm1(x))}, then \code{h + mlp(norm2(h))}, with layer norms.
 \item \code{zl_adaln()}: adaptive layer normalisation's modulation,

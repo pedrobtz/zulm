@@ -16,9 +16,15 @@
 #'   normalisation, a shift `<name>.bias` (zeros).
 #' * `zl_attention()`: multi-head self-attention with linear projections
 #'   `<name>.q`, `.k`, `.v` and `.o`, scaled by `1 / sqrt(dim / heads)`,
-#'   causal by default.
+#'   causal by default. The function it returns takes `x`, `memory` and
+#'   `dropout`: with `memory`, of dims `c(dim, m, batch)`, the queries come
+#'   from `x` and the keys and values from `memory` (cross-attention, for
+#'   which `causal` must be `FALSE`); `dropout` is the rate at which
+#'   attention weights are dropped, as [zl_dropout()] does under the name
+#'   `<name>.dropout`.
 #' * `zl_mlp()`: `down(swiglu(gate(x), up(x)))`, or `down(silu(up(x)))`
-#'   with `act = "silu"`, with linears `<name>.gate`, `.up` and `.down`.
+#'   with `act = "silu"`, or the same with [zl_gelu()]'s tanh form with
+#'   `act = "gelu"`; linears `<name>.up`, `.down` and, for SwiGLU, `.gate`.
 #' * `zl_block()`: a pre-norm transformer block,
 #'   `h = x + attn(norm1(x))`, then `h + mlp(norm2(h))`, with layer norms.
 #' * `zl_adaln()`: adaptive layer normalisation's modulation,
@@ -40,7 +46,7 @@
 #' @param heads The number of attention heads; must divide `dim`.
 #' @param causal Whether position `i` attends only to positions up to `i`.
 #' @param hidden The MLP's inner width.
-#' @param act `"swiglu"` or `"silu"`.
+#' @param act `"swiglu"`, `"silu"` or `"gelu"`.
 #' @param cond_dim The width of the conditioning tensor.
 #' @param t A tensor of times, of dims `c(1, ...)`.
 #' @param max_period The longest period of the embedding.
@@ -143,18 +149,35 @@ zl_attention <- function(p, name, dim, heads = 1L, causal = TRUE) {
   lk <- zl_linear(p, paste0(name, ".k"), dim, dim)
   lv <- zl_linear(p, paste0(name, ".v"), dim, dim)
   lo <- zl_linear(p, paste0(name, ".o"), dim, dim)
-  function(x) {
+  function(x, memory = NULL, dropout = 0) {
     x <- zlm_as_tensor(x)
     d <- base::dim(x)
     n <- if (length(d) >= 2L) d[[2L]] else 1L
     b <- if (length(d) >= 3L) prod(d[-(1:2)]) else 1L
-    split <- function(t) zl_permute(zl_reshape(t, c(dh, heads, n, b)), c(1, 3, 2, 4))
-    q <- split(lq(x))
-    k <- split(lk(x))
-    v <- split(lv(x))
+    m <- n
+    if (is.null(memory)) {
+      memory <- x
+    } else {
+      if (isTRUE(causal)) {
+        zlm_abort("Attention over a `memory` needs `causal = FALSE`.", "zulm_invalid_argument")
+      }
+      memory <- zlm_as_tensor(memory, "memory")
+      dm <- base::dim(memory)
+      m <- if (length(dm) >= 2L) dm[[2L]] else 1L
+      if (dm[[1L]] != dim || prod(dm) != as.double(dim) * m * b) {
+        zlm_abort(
+          sprintf("`memory` must have dims c(%d, m, %s), as many batches as `x`.", dim, format(b)),
+          "zulm_shape_error"
+        )
+      }
+    }
+    split <- function(t, len) zl_permute(zl_reshape(t, c(dh, heads, len, b)), c(1, 3, 2, 4))
+    q <- split(lq(x), n)
+    k <- split(lk(memory), m)
+    v <- split(lv(memory), m)
     s <- zl_crossprod(k, q)                        # c(n_k, n_q, heads, b)
     if (isTRUE(causal)) s <- zl_causal_mask(s)
-    a <- zl_softmax(s, scale = 1 / sqrt(dh))
+    a <- zl_dropout(zl_softmax(s, scale = 1 / sqrt(dh)), dropout, paste0(name, ".dropout"))
     o <- zl_crossprod(zl_permute(v, c(2, 1, 3, 4)), a)   # c(dh, n_q, heads, b)
     o <- zl_reshape(zl_permute(o, c(1, 3, 2, 4)), c(dim, n, b))
     y <- lo(o)
@@ -164,7 +187,7 @@ zl_attention <- function(p, name, dim, heads = 1L, causal = TRUE) {
 
 #' @rdname zl-modules
 #' @export
-zl_mlp <- function(p, name, dim, hidden = 4 * dim, act = c("swiglu", "silu")) {
+zl_mlp <- function(p, name, dim, hidden = 4 * dim, act = c("swiglu", "silu", "gelu")) {
   zlm_check_params(p)
   zlm_check_string(name, "name")
   dim <- zlm_check_width(dim, "dim")
@@ -175,7 +198,11 @@ zl_mlp <- function(p, name, dim, hidden = 4 * dim, act = c("swiglu", "silu")) {
   gate <- if (act == "swiglu") zl_linear(p, paste0(name, ".gate"), dim, hidden)
   function(x) {
     x <- zlm_as_tensor(x)
-    h <- if (act == "swiglu") zl_swiglu(gate(x), up(x)) else zl_silu(up(x))
+    h <- switch(act,
+      swiglu = zl_swiglu(gate(x), up(x)),
+      silu = zl_silu(up(x)),
+      gelu = zl_gelu(up(x), "tanh")
+    )
     down(h)
   }
 }

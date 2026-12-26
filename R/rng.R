@@ -180,6 +180,43 @@ zl_noise_uniform <- function(dim, stream, offset = 0) {
   zlm_noise(dim, stream, offset, 0L, sys.call())
 }
 
+#' Dropout
+#'
+#' `zl_dropout()` sets each element of `x` to zero with probability `rate`
+#' and multiplies the others by `1 / (1 - rate)`, so that the expected value
+#' stays the same. The choice is drawn as [zl_noise_uniform()] draws: anew at
+#' each training step, and the same at any thread count.
+#'
+#' Dropout belongs in the graph that trains. For forecasts, build a second
+#' graph on the same parameter store without it; `rate = 0` returns `x`
+#' unchanged, so one function can build both.
+#'
+#' @param x A tensor.
+#' @param rate The probability of a zero, in `[0, 1)`.
+#' @param stream A name for the draws. Two calls with the same name and
+#'   dimensions in one graph drop the same elements.
+#' @return A tensor of `x`'s dimensions.
+#' @export
+#' @examples
+#' p <- zl_params()
+#' g <- zl_graph(function(x) zl_dropout(x$a, 0.5, "drop"), p,
+#'               inputs = list(a = c(4, 3)))
+#' zl_forward(g, list(a = matrix(1, 4, 3)))$output
+zl_dropout <- function(x, rate, stream) {
+  x <- zlm_as_tensor(x)
+  zlm_check_number(rate, "rate", lower = 0)
+  if (rate >= 1) {
+    zlm_abort("`rate` must be below 1.", "zulm_invalid_argument")
+  }
+  zlm_check_string(stream, "stream")
+  if (rate == 0) {
+    return(x)
+  }
+  # a uniform draw lies in [0, 1): keep the element when it is at least rate
+  drop <- zlm_op("step", rate - zl_noise_uniform(dim(x), stream), call = sys.call())
+  x * (1 - drop) * (1 / (1 - rate))
+}
+
 zlm_noise <- function(dim, stream, offset, dist, call) {
   b <- zlm_current_graph()
   dim <- zlm_check_dim(dim)

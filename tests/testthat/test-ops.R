@@ -81,7 +81,7 @@ test_that("elementwise functions match R", {
   expect_f32(out$gelu, x * stats::pnorm(x), tol = 1e-4)
   # ggml evaluates the tanh form through an f16 table: about 1e-3
   gt <- 0.5 * x * (1 + tanh(sqrt(2 / pi) * (x + 0.044715 * x^3)))
-  expect_lt(max(abs(out$gelu_tanh - gt)), 2e-3)
+  expect_f32(out$gelu_tanh, gt)
   expect_identical(dim(out$gelu), as.integer(d))
 })
 

@@ -61,17 +61,74 @@ test_that("zl_attention() is multi-head attention, causal or not", {
   expect_error(zl_attention(zl_params(), "a", dim = 6, heads = 4), class = "zulm_invalid_argument")
 })
 
+test_that("zl_attention() attends over a memory of another length", {
+  withr::local_seed(65)
+  p <- zl_params()
+  at <- zl_attention(p, "att", dim = 8, heads = 2, causal = FALSE)
+  x <- rand_array(c(8, 5, 3))
+  mem <- rand_array(c(8, 7, 3))
+  dims <- list(x = c(8, 5, 3), m = c(8, 7, 3))
+  out <- run_graph(function(i) list(a = at(i$x, i$m), b = at(i$x, i$x), c = at(i$x)), dims, list(x = x, m = mem), p = p)
+  expect_f32(out$a, attn_r(p, "att", x, heads = 2, causal = FALSE, memory = mem), tol = 1e-4)
+  expect_identical(out$b, out$c)
+  # gradients reach both sequences: the module's parameters live in the same store
+  q <- zl_params()
+  f <- zl_attention(q, "att", dim = 4, heads = 2, causal = FALSE)
+  zl_param(q, "x", c(4, 3))
+  zl_param(q, "m", c(4, 5))
+  zl_param_set(q, "x", rand_array(c(4, 3)))
+  zl_param_set(q, "m", rand_array(c(4, 5)))
+  g <- zl_graph(function(i) list(loss = zl_sum(f(zl_param_tensor(q, "x"), zl_param_tensor(q, "m")) * i$w)), q, list(w = c(4, 3)), loss = "loss")
+  w <- list(w = rand_array(c(4, 3)))
+  tr <- zl_trainer(g, zl_sgd())
+  for (nm in c("x", "m", "att.k.weight")) {
+    zl_forward(g, w)
+    got <- zl_grad(tr, nm)
+    v <- zl_param_get(q, nm)
+    fd <- v
+    for (k in seq_along(v)) {
+      at_k <- function(h) {
+        u <- v
+        u[k] <- u[k] + h
+        zl_param_set(q, nm, u)
+        zl_forward(g, w)$loss
+      }
+      fd[k] <- (at_k(1e-2) - at_k(-1e-2)) / 2e-2
+    }
+    zl_param_set(q, nm, v)
+    expect_lt(max(abs(got - fd)), 2e-2 * max(abs(fd)) + 1e-3)
+  }
+  expect_error(zl_graph(function(i) at(i$x, i$m), p, list(x = c(8, 5, 3), m = c(8, 7, 2))), class = "zulm_shape_error")
+  expect_error(zl_graph(function(i) at(i$x, i$m), p, list(x = c(8, 5, 3), m = c(4, 7, 3))), class = "zulm_shape_error")
+  caus <- zl_attention(p, "caus", dim = 8, heads = 2)
+  expect_error(zl_graph(function(i) caus(i$x, i$m), p, dims), class = "zulm_invalid_argument")
+})
+
+test_that("zl_attention() drops attention weights only when asked", {
+  withr::local_seed(66)
+  p <- zl_params()
+  at <- zl_attention(p, "att", dim = 8, heads = 2, causal = FALSE)
+  x <- rand_array(c(8, 6, 2))
+  f <- function(i) list(plain = at(i$x), zero = at(i$x, dropout = 0), dropped = at(i$x, dropout = 0.5))
+  out <- run_graph(f, list(x = c(8, 6, 2)), list(x = x), p = p)
+  expect_identical(out$plain, out$zero)
+  expect_gt(max(abs(out$plain - out$dropped)), 1e-3)
+})
+
 test_that("zl_mlp() and zl_block() match R", {
   withr::local_seed(63)
   p <- zl_params()
   mlp <- zl_mlp(p, "m", 6, hidden = 10)
   sil <- zl_mlp(p, "s", 6, hidden = 10, act = "silu")
+  gel <- zl_mlp(p, "g", 6, hidden = 10, act = "gelu")
   blk <- zl_block(p, "b", dim = 6, heads = 2, hidden = 8)
   x <- rand_array(c(6, 4, 2))
-  out <- run_graph(function(i) list(m = mlp(i$x), s = sil(i$x), b = blk(i$x)), list(x = c(6, 4, 2)), list(x = x), p = p)
+  out <- run_graph(function(i) list(m = mlp(i$x), s = sil(i$x), g = gel(i$x), b = blk(i$x)), list(x = c(6, 4, 2)), list(x = x), p = p)
   silu <- function(z) z / (1 + exp(-z))
   expect_f32(out$m, lin_r(p, "m.down", silu(lin_r(p, "m.gate", x)) * lin_r(p, "m.up", x)), tol = 1e-4)
   expect_f32(out$s, lin_r(p, "s.down", silu(lin_r(p, "s.up", x))), tol = 1e-4)
+  gelu <- function(z) z / 2 * (1 + tanh(sqrt(2 / pi) * (z + 0.044715 * z^3)))
+  expect_f32(out$g, lin_r(p, "g.down", gelu(lin_r(p, "g.up", x))), tol = 1e-4)
   ln <- function(nm, z) layer_norm_r(z, zl_param_get(p, paste0(nm, ".weight")), zl_param_get(p, paste0(nm, ".bias")))
   h <- x + attn_r(p, "b.attn", ln("b.norm1", x), heads = 2)
   hb <- ln("b.norm2", h)

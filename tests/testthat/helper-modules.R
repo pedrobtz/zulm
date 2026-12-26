@@ -17,15 +17,15 @@ layer_norm_r <- function(x, w = NULL, b = NULL, eps = 1e-5) {
   array(y, d)
 }
 
-attn_r <- function(p, name, x, heads, causal = TRUE) {
+attn_r <- function(p, name, x, heads, causal = TRUE, memory = x) {
   d <- dim(x)
   dim <- d[1]
   n <- d[2]
   b <- d[3]
   dh <- dim / heads
   q <- lin_r(p, paste0(name, ".q"), x)
-  k <- lin_r(p, paste0(name, ".k"), x)
-  v <- lin_r(p, paste0(name, ".v"), x)
+  k <- lin_r(p, paste0(name, ".k"), memory)
+  v <- lin_r(p, paste0(name, ".v"), memory)
   out <- array(0, d)
   for (bi in 1:b) for (h in 1:heads) {
     rows <- ((h - 1) * dh + 1):(h * dh)
