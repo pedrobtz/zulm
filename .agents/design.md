@@ -1910,7 +1910,10 @@ now.
 | P12 | optimiser state accessors in `ggml-opt` | missing (§6.6) | trainer state refused |
 | P13 | four rows at once in `OUT_PROD` | slow (below) | none: vendored |
 
-**Status, 2026-12-26.** P13 is vendored, with no upstream issue yet. The
+**Status, 2026-12-26.** P13 is vendored and sent upstream as
+[llama.cpp#36018](https://github.com/ggml-org/llama.cpp/pull/36018), where
+ggml takes its pull requests. That version also keeps the old loop on
+ggml's reference path (`use_ref`), so its tests compare the two. The
 gradients of `MUL_MAT` are `OUT_PROD`, half the time of a small
 transformer's training step on an Apple M1 (`sample`, one thread): its
 f32 kernel updates one row at a time, and each FMA waits for the last.

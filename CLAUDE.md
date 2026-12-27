@@ -36,7 +36,7 @@ batches (Stage 11), the C table `zulm_api_v1` (Stage 12), fuzzing and
 benchmarks (Stage 13), ggml v1.2.0 (Stage 15) and exact training
 resumption with `zl_trainer_save()` and `zl_trainer_load()` (Stage 16)
 exist. Patches P2, P7, P8, P10, P12 and P13 are vendored; P1, P9 and P11 are
-upstream now. None has an upstream pull request yet (design §9.3).
+upstream now. Only P13 has an upstream pull request (design §9.3).
 A CRAN submission, when decided, waits for zurand on CRAN.
 
 ## Stage tracking
