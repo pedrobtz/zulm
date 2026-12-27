@@ -1,7 +1,7 @@
 From: Pedro Baltazar <pedrobtz@gmail.com>
 Subject: [PATCH P13] ggml-cpu : compute four rows at once in OUT_PROD
 
-Upstream pull request: (not opened yet; see design §9.3)
+Upstream pull request: https://github.com/ggml-org/llama.cpp/pull/36018
 
 The gradients of MUL_MAT are OUT_PROD, whose f32 kernel updates one row
 of dst at a time: one FMA per vector and cycle, each waiting for the last,
