@@ -3,8 +3,9 @@ on:
   # and the schedule checks main (r-actions README, "Pushes to main").
   schedule:
     - cron: "28 11 * * 0"
+  # `labeled` so that adding `full-ci` starts the full set (ci.md, Lean PRs).
   pull_request:
-    types: [opened, synchronize, reopened, labeled]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   workflow_dispatch:
     inputs:
       full:
@@ -39,6 +40,10 @@ jobs:
       profile: full
 
   valgrind:
+    if: >-
+      github.event_name != 'pull_request'
+      || (github.event.action != 'synchronize'
+        && contains(github.event.pull_request.labels.*.name, 'full-ci'))
     uses: pedrobtz/r-actions/.github/workflows/valgrind.yml@v1
     with:
       # The full suite under valgrind takes about two and a half hours
@@ -61,6 +66,10 @@ jobs:
   # set, each kind of call tortured once at every allocation. Full: the
   # whole suite, each kind of call three times.
   gctorture:
+    if: >-
+      github.event_name != 'pull_request'
+      || (github.event.action != 'synchronize'
+        && contains(github.event.pull_request.labels.*.name, 'full-ci'))
     uses: pedrobtz/r-actions/.github/workflows/gctorture.yml@v1
     with:
       step: 0
@@ -74,6 +83,10 @@ jobs:
   # zurand, which zulm links to, is not on CRAN yet; rchk's image installs
   # only from CRAN.
   rchk:
+    if: >-
+      github.event_name != 'pull_request'
+      || (github.event.action != 'synchronize'
+        && contains(github.event.pull_request.labels.*.name, 'full-ci'))
     uses: pedrobtz/r-actions/.github/workflows/rchk.yml@v1
     with:
       github-packages: |
@@ -82,6 +95,10 @@ jobs:
   # Upstream ggml's findings are upstream's: they show in the summary under
   # their own heading and do not count.
   analyzers:
+    if: >-
+      github.event_name != 'pull_request'
+      || (github.event.action != 'synchronize'
+        && contains(github.event.pull_request.labels.*.name, 'full-ci'))
     uses: pedrobtz/r-actions/.github/workflows/analyzers.yml@v1
     with:
       exclude: |
@@ -89,6 +106,10 @@ jobs:
         src/zlm_v
 
   cran-special:
+    if: >-
+      github.event_name != 'pull_request'
+      || (github.event.action != 'synchronize'
+        && contains(github.event.pull_request.labels.*.name, 'full-ci'))
     uses: pedrobtz/r-actions/.github/workflows/cran-special.yml@v1
     with:
       profile: ${{ (inputs.full || contains(github.event.pull_request.labels.*.name, 'full-ci')) && 'full' || 'quick' }}
