@@ -219,7 +219,7 @@ seconds <- system.time(for (i in seq_len(steps)) {
   losses[i] <- zl_step(trainer, batch(sample(starts, 64)), lr = rate)
 })[["elapsed"]]
 round(seconds)
-#> [1] 179
+#> [1] 231
 ```
 
 ``` r
